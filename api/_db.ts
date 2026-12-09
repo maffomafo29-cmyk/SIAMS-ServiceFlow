@@ -1,20 +1,35 @@
 import { neon } from '@neondatabase/serverless';
 
 let sql: any = null;
+let dbReady = false;
+let dbError: string | null = null;
 
 export function getSql() {
-  if (!sql) {
+  if (!sql && !dbReady) {
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) {
-      throw new Error('DATABASE_URL environment variable is not set');
+      dbError = 'DATABASE_URL environment variable is not set';
+      dbReady = false;
+      return null;
     }
-    sql = neon(databaseUrl);
+    try {
+      sql = neon(databaseUrl);
+      dbReady = true;
+    } catch (err: any) {
+      dbError = err.message || 'Failed to initialize database';
+      dbReady = false;
+      return null;
+    }
   }
   return sql;
 }
 
 export async function runMigrations() {
   const sq = getSql();
+  if (!sq) {
+    console.warn('Database not configured:', dbError);
+    return;
+  }
 
   await sq`
     CREATE TABLE IF NOT EXISTS sf_users (
@@ -148,11 +163,18 @@ export async function runMigrations() {
     )
   `;
 
-  // Indexes for performance
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_enquiries_external_id ON sf_enquiries(external_id)`;
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_enquiries_status ON sf_enquiries(status)`;
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_enquiries_response_by ON sf_enquiries(response_by)`;
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_enquiry_messages_enquiry_id ON sf_enquiry_messages(enquiry_id)`;
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_sessions_token ON sf_sessions(token)`;
   await sq`CREATE INDEX IF NOT EXISTS idx_sf_sessions_expires ON sf_sessions(expires_at)`;
+}
+
+export function isDbReady() {
+  return dbReady;
+}
+
+export function getDbError() {
+  return dbError;
 }

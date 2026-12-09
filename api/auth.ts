@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { runMigrations, getSql } from './_db';
+import { runMigrations, getSql, isDbReady, getDbError } from './_db';
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -24,6 +24,11 @@ export default async function handler(req: any, res: any) {
   // Ensure migrations run
   await runMigrations();
   const sql = getSql();
+
+  if (!sql) {
+    res.status(503).json({ error: 'Database not configured', detail: getDbError() });
+    return;
+  }
 
   const { method } = req;
   const url = new URL(req.url || '', `http://localhost`);

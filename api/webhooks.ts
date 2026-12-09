@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { runMigrations, getSql } from './_db';
+import { runMigrations, getSql, isDbReady, getDbError } from './_db';
 
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'dev-secret-change-me';
 
@@ -12,6 +12,11 @@ function checkSecret(req: any): boolean {
 export default async function handler(req: any, res: any) {
   await runMigrations();
   const sql = getSql();
+
+  if (!sql) {
+    res.status(503).json({ error: 'Database not configured', detail: getDbError() });
+    return;
+  }
 
   const { method } = req;
   const url = new URL(req.url || '', `http://localhost`);
@@ -40,26 +45,18 @@ export default async function handler(req: any, res: any) {
         return;
       }
 
-      const {
-        externalId,
-        source,
-        customer,
-        contact,
-        site,
-        request,
-        metadata = {},
-      } = req.body || {};
+      const { externalId, source, customer, contact, site, request, metadata } = req.body || {};
 
-      if (!source || !customer || !contact || !site || !request) {
-        res.status(400).json({ error: 'Missing required fields: source, customer, contact, site, request' });
+      if (!customer || !contact || !request) {
+        res.status(400).json({ error: 'Missing required fields: customer, contact, request' });
         return;
       }
 
-      // Deduplicate by externalId if provided
+      // Deduplicate by externalId
       if (externalId) {
         const existing = await sql`SELECT id FROM sf_enquiries WHERE external_id = ${externalId} LIMIT 1`;
         if (existing.length > 0) {
-          res.status(200).json({ ok: true, duplicate: true, enquiryId: existing[0].id });
+          res.status(200).json({ ok: true, duplicate: true, enquiry: existing[0] });
           return;
         }
       }
@@ -68,33 +65,17 @@ export default async function handler(req: any, res: any) {
 
       const [enquiry] = await sql`
         INSERT INTO sf_enquiries (external_id, source, customer, contact, site, request, status, response_mode, response_by, metadata)
-        VALUES (${externalId || null}, ${source}, ${customer}, ${contact}, ${site}, ${request}, 'New', NULL, ${responseBy}, ${JSON.stringify(metadata)})
-        RETURNING id, external_id, source, customer, contact, site, request, status, response_mode, response_by, received_at
+        VALUES (${externalId || null}, ${source || 'Website'}, ${customer}, ${contact}, ${site || '—'}, ${request}, 'New', NULL, ${responseBy}, ${JSON.stringify(metadata || {})})
+        RETURNING *
       `;
 
-      // Log the inbound message
+      // Log inbound message
       await sql`
         INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai)
-        VALUES (${enquiry.id}, 'customer', ${contact}, ${`New ${source} enquiry: ${request}`}, FALSE)
+        VALUES (${enquiry.id}, 'customer', ${customer || 'Unknown'}, ${request}, FALSE)
       `;
 
-      res.status(201).json({
-        ok: true,
-        duplicate: false,
-        enquiry: {
-          id: enquiry.id,
-          externalId: enquiry.external_id,
-          source: enquiry.source,
-          customer: enquiry.customer,
-          contact: enquiry.contact,
-          site: enquiry.site,
-          request: enquiry.request,
-          status: enquiry.status,
-          responseMode: enquiry.response_mode,
-          responseBy: enquiry.response_by,
-          receivedAt: enquiry.received_at,
-        },
-      });
+      res.status(201).json({ ok: true, enquiry });
       return;
     }
 
@@ -106,69 +87,42 @@ export default async function handler(req: any, res: any) {
       }
 
       const { enquiryId } = req.body || {};
-
       if (!enquiryId) {
         res.status(400).json({ error: 'Missing enquiryId' });
         return;
       }
 
-      // Use a transaction with FOR UPDATE row lock
+      // Transactional FOR UPDATE row lock
       const result = await sql.transaction(async (tx: any) => {
         const [enquiry] = await tx`
           SELECT * FROM sf_enquiries WHERE id = ${enquiryId} FOR UPDATE
         `;
 
         if (!enquiry) {
-          return { ok: false, shouldSendAi: false, reason: 'not_found' };
+          return { ok: false, error: 'Enquiry not found' };
         }
 
-        // If human already replied or status is not New, block AI
+        // If human already replied or status changed, block AI
         if (enquiry.response_mode === 'Human' || enquiry.status !== 'New') {
-          return {
-            ok: true,
-            shouldSendAi: false,
-            reason: 'human_active',
-            enquiry: {
-              id: enquiry.id,
-              status: enquiry.status,
-              responseMode: enquiry.response_mode,
-            },
-          };
+          return { ok: true, shouldSendAi: false, reason: 'human_active', enquiry };
         }
 
-        // Still New with response_mode IS NULL -> atomically mark as responded by AI
-        const now = new Date().toISOString();
-        const [updated] = await tx`
+        // Atomically mark as responded by AI
+        await tx`
           UPDATE sf_enquiries
-          SET status = 'Responded', response_mode = 'Automatic', response_by = ${now}
+          SET status = 'Responded', response_mode = 'Automatic'
           WHERE id = ${enquiryId}
-          RETURNING id, external_id, source, customer, contact, site, request, status, response_mode, response_by
         `;
 
         // Log the AI auto-reply
         await tx`
           INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai)
-          VALUES (${enquiryId}, 'system', 'SIAMS RB Auto-Response', ${'Thank you for contacting SIAMS RB Engineering and Refrigeration. We have received your request and will get back to you shortly.'}, TRUE)
+          VALUES (${enquiryId}, 'system', 'SIAMS RB Auto-Response', 'Thank you for contacting SIAMS RB Engineering & Refrigeration. We have received your enquiry and will respond shortly.', TRUE)
         `;
 
-        return {
-          ok: true,
-          shouldSendAi: true,
-          reason: 'ai_triggered',
-          enquiry: {
-            id: updated.id,
-            externalId: updated.external_id,
-            source: updated.source,
-            customer: updated.customer,
-            contact: updated.contact,
-            site: updated.site,
-            request: updated.request,
-            status: updated.status,
-            responseMode: updated.response_mode,
-            responseBy: updated.response_by,
-          },
-          suggestedReply: `Thank you for contacting SIAMS RB Engineering and Refrigeration regarding "${updated.request}". Our team has received your ${updated.source} enquiry and will respond within the next 5 minutes.`,
-        };
+        const suggestedReply = `Thank you for contacting SIAMS RB Engineering & Refrigeration regarding "${enquiry.request}". We have received your enquiry at our ${enquiry.site} site and will assess it shortly. Our team will be in touch via ${enquiry.contact}.`;
+
+        return { ok: true, shouldSendAi: true, enquiry, suggestedReply };
       });
 
       res.status(200).json(result);

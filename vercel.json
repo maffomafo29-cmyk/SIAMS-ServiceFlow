@@ -1,7 +1,7 @@
 {
   "version": 2,
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/$1.ts" },
+    { "src": "/api/(.*)", "dest": "/api/index.ts" },
     { "src": "/assets/(.*)", "headers": { "cache-control": "public, max-age=31536000, immutable" }, "dest": "/dist/assets/$1" },
     { "src": "/manifest.webmanifest", "dest": "/dist/manifest.webmanifest" },
     { "src": "/(.*)", "dest": "/dist/index.html" }
