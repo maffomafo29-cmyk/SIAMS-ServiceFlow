@@ -5,6 +5,14 @@ async function authHeaders(): Promise<Record<string, string>> {
   return t ? { Authorization: 'Bearer ' + t } : {};
 }
 
+async function safeJson(r: Response): Promise<any> {
+  try {
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function apiGet(path: string) {
   const r = await fetch(API + path, { headers: await authHeaders() });
   if (r.status === 401) {
@@ -12,7 +20,8 @@ export async function apiGet(path: string) {
     localStorage.removeItem('sfUser');
     window.location.reload();
   }
-  return r.json();
+  const data = await safeJson(r);
+  return { ok: r.ok, status: r.status, data: data || {} };
 }
 
 export async function apiPost(path: string, body: any) {
@@ -26,7 +35,8 @@ export async function apiPost(path: string, body: any) {
     localStorage.removeItem('sfUser');
     window.location.reload();
   }
-  return r.json();
+  const data = await safeJson(r);
+  return { ok: r.ok, status: r.status, data: data || {} };
 }
 
 export async function apiPut(path: string, body: any) {
@@ -35,18 +45,20 @@ export async function apiPut(path: string, body: any) {
     headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
     body: JSON.stringify(body),
   });
-  return r.json();
+  const data = await safeJson(r);
+  return { ok: r.ok, status: r.status, data: data || {} };
 }
 
 export async function apiDel(path: string) {
   const r = await fetch(API + path, { headers: await authHeaders(), method: 'DELETE' });
-  return r.json();
+  const data = await safeJson(r);
+  return { ok: r.ok, status: r.status, data: data || {} };
 }
 
 export async function bootstrapAuth() {
   try {
     const r = await fetch(API + '/auth/bootstrap');
-    return await r.json();
+    return await safeJson(r) || { ok: false };
   } catch {
     return { ok: false };
   }
@@ -58,11 +70,11 @@ export async function loginAuth(email: string, password: string) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  return r.json();
+  return await safeJson(r) || { ok: false, error: 'Network error' };
 }
 
 export async function loadAllData() {
-  const [e, q, s, c, eq, rc] = await Promise.all([
+  const results = await Promise.allSettled([
     apiGet('/data/enquiries'),
     apiGet('/data/quotes'),
     apiGet('/data/services'),
@@ -70,12 +82,13 @@ export async function loadAllData() {
     apiGet('/data/equipment'),
     apiGet('/data/review_campaigns'),
   ]);
+  const getData = (i: number) => results[i].status === 'fulfilled' ? results[i].value.data || [] : [];
   return {
-    enquiries: e.data || [],
-    quotes: q.data || [],
-    services: s.data || [],
-    customers: c.data || [],
-    equipment: eq.data || [],
-    reviewCampaigns: rc.data || [],
+    enquiries: getData(0),
+    quotes: getData(1),
+    services: getData(2),
+    customers: getData(3),
+    equipment: getData(4),
+    reviewCampaigns: getData(5),
   };
 }
