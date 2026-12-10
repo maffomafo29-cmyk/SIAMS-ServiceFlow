@@ -21,17 +21,21 @@ if (DATABASE_URL) {
 }
 
 async function neonSql(sqlText: string, params: any[] = []): Promise<any> {
-  if (!neonApiUrl) throw new Error('DATABASE_URL not configured');
-  const res = await fetch(neonApiUrl, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Basic ${neonApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ sql: sqlText, params }),
-  });
-  if (!res.ok) throw new Error(`Neon API error: ${res.status}`);
-  return res.json();
+  if (!neonApiUrl) return { error: 'DATABASE_URL not configured' };
+  try {
+    const res = await fetch(neonApiUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Basic ${neonApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ sql: sqlText, params }),
+    });
+    if (!res.ok) return { error: `Neon API error: ${res.status}` };
+    return res.json();
+  } catch (err: any) {
+    return { error: err.message || 'Database error' };
+  }
 }
 
 async function runMigrations() {
@@ -696,10 +700,21 @@ if (req.method === 'POST' && subPath === '/logout') {
       }
       if (req.method === 'POST') {
         const body = req.body || {};
-        const { wo_number, customer_name, contact, site, request, source, guest_type, company_id, branch_id } = body;
+        const { wo_number, customer_name, contact, site, request, source, guest_type, company_id, branch_id, createAccount, accountPassword } = body;
         if (!customer_name || !contact || !site || !request) {
           res.status(400).json({ error: 'Missing required fields' });
           return;
+        }
+        // Optional account creation
+        if (createAccount && accountPassword) {
+          const [existing]: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
+          if (!existing) {
+            const passwordHash = hashPassword(accountPassword);
+            await neonSql(
+              `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email`,
+              [contact, passwordHash, customer_name || null]
+            );
+          }
         }
         const wonum = wo_number || (await generateWONumber());
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
@@ -707,6 +722,10 @@ if (req.method === 'POST' && subPath === '/logout') {
           `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
+        if (row?.error) {
+          res.status(500).json({ ok: false, error: row.error });
+          return;
+        }
         res.status(201).json({ ok: true, data: row });
         return;
       }

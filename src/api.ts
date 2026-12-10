@@ -36,6 +36,9 @@ export async function apiPost(path: string, body: any) {
     window.location.reload();
   }
   const data = await safeJson(r);
+  if (!r.ok) {
+    return { ok: false, status: r.status, error: data?.error || data?.message || `HTTP ${r.status}` };
+  }
   return { ok: r.ok, status: r.status, data: data || {} };
 }
 

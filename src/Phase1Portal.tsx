@@ -52,8 +52,9 @@ export function FrontDoorPortal({
 }: {
   onLogin: (email: string, pass: string) => void;
 }): any {
-  const [guestForm, setGuestForm] = useState({ name: '', contact: '', site: '', request: '' });
+  const [guestForm, setGuestForm] = useState({ name: '', contact: '', site: '', request: '', password: '' });
   const [contractForm, setContractForm] = useState({ reporter: '', position: '', contact: '', equipment: '', fault: '' });
+  const [createAccount, setCreateAccount] = useState(false);
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
@@ -119,8 +120,15 @@ export function FrontDoorPortal({
       const body = {
         woNumber: wo, customerName: guestForm.name, contact: guestForm.contact,
         site: guestForm.site, request: guestForm.request, source: 'Front Door',
-        status: 'New', guestType: 'guest', receivedAt, responseBy,
+        status: 'New', guestType: createAccount ? 'registered' : 'guest', receivedAt, responseBy,
+        createAccount: createAccount || false,
+        accountPassword: createAccount ? guestForm.password : null,
       };
+      if (createAccount && !guestForm.password) {
+        setSubmitMsg('Please set a password to create an account.');
+        setIsSubmitting(false);
+        return;
+      }
       const r = await createGuestEnquiry(body);
       if (r.ok) {
         const entry: GuestEnquiry = {
@@ -277,6 +285,16 @@ export function FrontDoorPortal({
                     </label>
                     <p className="submitNote">Submitting creates a Work Order and triggers a 5-minute staff response timer.</p>
                     {submitMsg && <p className="errorMsg">{submitMsg}</p>}
+                    <label className="accountCheckbox" style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#0f172a' }}>
+                      <input type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer' }} />
+                      Create an account with this email
+                    </label>
+                    {createAccount && (
+                      <div style={{ margin: '12px 0' }}>
+                        <label style={{ display: 'block', marginBottom: 6, color: '#0f172a', fontWeight: 600, fontSize: 14 }}>Create Password</label>
+                        <input type="password" value={guestForm.password || ''} onChange={(e) => setGuestForm({ ...guestForm, password: e.target.value })} placeholder="Choose a password" className="glassInput" />
+                      </div>
+                    )}
                     <button type="submit" className="submitBtn" disabled={isSubmitting}>
                       {isSubmitting ? 'Submitting…' : 'Create Work Order'}
                     </button>
@@ -392,7 +410,7 @@ export function FrontDoorPortal({
                     setSelectedCompany(null);
                     setSelectedBranch(null);
                     setContractForm({ reporter: '', position: '', contact: '', equipment: '', fault: '' });
-                    setGuestForm({ name: '', contact: '', site: '', request: '' });
+                    setGuestForm({ name: '', contact: '', site: '', request: '', password: '' });
                   }}>Log Another Request</button>
                   <button className="outlineBtn" onClick={() => setShowLogin(true)}>Staff Login</button>
                 </div>
