@@ -210,7 +210,7 @@ async function runMigrations() {
     )
   `);
   // ===== Phase 2: Catalog items (services & products) =====
-  await neonSql(\`
+  await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_catalog_items (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       category TEXT NOT NULL CHECK (category IN ('Service','Product')),
@@ -221,8 +221,8 @@ async function runMigrations() {
       active BOOLEAN DEFAULT TRUE,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
-  \`);
-  await neonSql(\`
+  `);
+  await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_invoices (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       invoice_number TEXT NOT NULL,
@@ -242,8 +242,8 @@ async function runMigrations() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
-  \`);
-  await neonSql(\`
+  `);
+  await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_invoice_items (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       invoice_id TEXT NOT NULL,
@@ -256,7 +256,7 @@ async function runMigrations() {
       line_total NUMERIC NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
-  \`);
+  `);
   // Pre-seed catalog with realistic Zambian HVAC & Refrigeration items
   const catalogSeed = [
     { category: 'Service', name: 'Refrigerant Gas R404A Recharge', code: 'SVC-R404A', unit: 'kg', unit_price: 850 },
@@ -271,10 +271,10 @@ async function runMigrations() {
     { category: 'Service', name: 'Refrigeration Leak Test & Repair', code: 'SVC-LEAK', unit: 'each', unit_price: 950 },
   ];
   for (const item of catalogSeed) {
-    const exists = await neonSql(\`SELECT 1 FROM sf_catalog_items WHERE code = $1\`, [item.code]);
+    const exists = await neonSql(`SELECT 1 FROM sf_catalog_items WHERE code = $1`, [item.code]);
     if (!exists || exists.length === 0) {
       await neonSql(
-        \`INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,TRUE)\`,
+        `INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,TRUE)`,
         [item.category, item.name, item.code, item.unit, item.unit_price]
       );
     }
@@ -834,13 +834,13 @@ if (req.method === 'POST' && subPath === '/logout') {
     // ========== CATALOG ITEMS ROUTES ==========
     if (path === '/api/catalog_items' || path === '/api/catalog_items/') {
       if (req.method === 'GET') {
-        const activeOnly = new URL(req.url || '', \`http://localhost\`).searchParams.get('active');
-        let sql = \`SELECT * FROM sf_catalog_items\`;
+        const activeOnly = new URL(req.url || '', `http://localhost`).searchParams.get('active');
+        let sql = `SELECT * FROM sf_catalog_items`;
         const params = [];
         if (activeOnly === 'true') {
-          sql += \` WHERE active = TRUE\`;
+          sql += ` WHERE active = TRUE`;
         }
-        sql += \` ORDER BY category ASC, name ASC\`;
+        sql += ` ORDER BY category ASC, name ASC`;
         const rows = await neonSql(sql, params);
         res.status(200).json({ ok: true, data: rows });
         return;
@@ -850,7 +850,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const { category, name, code, unit, unit_price, active } = body;
         if (!category || !name) { res.status(400).json({ error: 'Category and name required' }); return; }
         const [row]: any = await neonSql(
-          \`INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *\`,
+          `INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
           [category, name, code || null, unit || 'each', unit_price || 0, active !== false]
         );
         res.status(201).json({ ok: true, data: row });
@@ -863,7 +863,7 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path.match(/^\/api\/catalog_items\/([a-f0-9-]+)$/)) {
       const id = path.match(/^\/api\/catalog_items\/([a-f0-9-]+)$/)[1];
       if (req.method === 'GET') {
-        const [row]: any = await neonSql(\`SELECT * FROM sf_catalog_items WHERE id = $1\`, [id]);
+        const [row]: any = await neonSql(`SELECT * FROM sf_catalog_items WHERE id = $1`, [id]);
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
         return;
@@ -873,7 +873,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const sc = safeSetClause('sf_catalog_items', body);
         if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
         const [row]: any = await neonSql(
-          \`UPDATE sf_catalog_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          `UPDATE sf_catalog_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *`,
           [...sc.values, id]
         );
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
@@ -881,7 +881,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         return;
       }
       if (req.method === 'DELETE') {
-        await neonSql(\`DELETE FROM sf_catalog_items WHERE id = $1\`, [id]);
+        await neonSql(`DELETE FROM sf_catalog_items WHERE id = $1`, [id]);
         res.status(200).json({ ok: true });
         return;
       }
@@ -892,14 +892,14 @@ if (req.method === 'POST' && subPath === '/logout') {
     // ========== INVOICES ROUTES ==========
     if (path === '/api/invoices' || path === '/api/invoices/') {
       if (req.method === 'GET') {
-        const status = new URL(req.url || '', \`http://localhost\`).searchParams.get('status');
-        let sql = \`SELECT * FROM sf_invoices\`;
+        const status = new URL(req.url || '', `http://localhost`).searchParams.get('status');
+        let sql = `SELECT * FROM sf_invoices`;
         const params = [];
         if (status) {
-          sql += \` WHERE status = $1\`;
+          sql += ` WHERE status = $1`;
           params.push(status);
         }
-        sql += \` ORDER BY created_at DESC\`;
+        sql += ` ORDER BY created_at DESC`;
         const rows = await neonSql(sql, params);
         res.status(200).json({ ok: true, data: rows });
         return;
@@ -909,7 +909,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const { invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes } = body;
         if (!invoice_number || !customer_name) { res.status(400).json({ error: 'Invoice number and customer name required' }); return; }
         const [row]: any = await neonSql(
-          \`INSERT INTO sf_invoices (invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *\`,
+          `INSERT INTO sf_invoices (invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
           [invoice_number, guest_enquiry_id || null, customer_name, customer_contact || null, site || null, wo_number || null, status || 'Draft', subtotal || 0, vat || 0, total || 0, currency || 'ZMW', notes || null]
         );
         res.status(201).json({ ok: true, data: row });
@@ -922,7 +922,7 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path.match(/^\/api\/invoices\/([a-f0-9-]+)$/)) {
       const id = path.match(/^\/api\/invoices\/([a-f0-9-]+)$/)[1];
       if (req.method === 'GET') {
-        const [row]: any = await neonSql(\`SELECT * FROM sf_invoices WHERE id = $1\`, [id]);
+        const [row]: any = await neonSql(`SELECT * FROM sf_invoices WHERE id = $1`, [id]);
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
         return;
@@ -932,7 +932,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const sc = safeSetClause('sf_invoices', body);
         if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
         const [row]: any = await neonSql(
-          \`UPDATE sf_invoices SET ${sc.setClause}, updated_at = NOW() WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          `UPDATE sf_invoices SET ${sc.setClause}, updated_at = NOW() WHERE id = $${sc.values.length + 1} RETURNING *`,
           [...sc.values, id]
         );
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
@@ -940,7 +940,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         return;
       }
       if (req.method === 'DELETE') {
-        await neonSql(\`DELETE FROM sf_invoices WHERE id = $1\`, [id]);
+        await neonSql(`DELETE FROM sf_invoices WHERE id = $1`, [id]);
         res.status(200).json({ ok: true });
         return;
       }
@@ -955,7 +955,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const { invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total } = body;
         if (!invoice_id || !description) { res.status(400).json({ error: 'Invoice and description required' }); return; }
         const [row]: any = await neonSql(
-          \`INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *\`,
+          `INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
           [invoice_id, catalog_item_id || null, description, category || null, unit || 'each', quantity || 1, unit_price || 0, line_total || 0]
         );
         res.status(201).json({ ok: true, data: row });
@@ -968,7 +968,7 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path.match(/^\/api\/invoice_items\/([a-f0-9-]+)$/)) {
       const id = path.match(/^\/api\/invoice_items\/([a-f0-9-]+)$/)[1];
       if (req.method === 'GET') {
-        const [row]: any = await neonSql(\`SELECT * FROM sf_invoice_items WHERE id = $1\`, [id]);
+        const [row]: any = await neonSql(`SELECT * FROM sf_invoice_items WHERE id = $1`, [id]);
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
         return;
@@ -978,7 +978,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const sc = safeSetClause('sf_invoice_items', body);
         if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
         const [row]: any = await neonSql(
-          \`UPDATE sf_invoice_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          `UPDATE sf_invoice_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *`,
           [...sc.values, id]
         );
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
@@ -986,7 +986,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         return;
       }
       if (req.method === 'DELETE') {
-        await neonSql(\`DELETE FROM sf_invoice_items WHERE id = $1\`, [id]);
+        await neonSql(`DELETE FROM sf_invoice_items WHERE id = $1`, [id]);
         res.status(200).json({ ok: true });
         return;
       }
@@ -997,7 +997,7 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path.match(/^\/api\/invoices\/([a-f0-9-]+)\/items$/)) {
       const id = path.match(/^\/api\/invoices\/([a-f0-9-]+)\/items$/)[1];
       if (req.method === 'GET') {
-        const rows = await neonSql(\`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC\`, [id]);
+        const rows = await neonSql(`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC`, [id]);
         res.status(200).json({ ok: true, data: rows });
         return;
       }
@@ -1009,9 +1009,9 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path === '/api/cron/daily-briefing') {
       if (req.method === 'POST' || req.method === 'GET') {
         try {
-          const unresolved = await neonSql(\`SELECT * FROM sf_guest_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted') ORDER BY created_at ASC\`);
-          const resolved = await neonSql(\`SELECT * FROM sf_guest_enquiries WHERE status = 'Resolved' ORDER BY resolved_at DESC\`);
-          const invoices = await neonSql(\`SELECT * FROM sf_invoices ORDER BY created_at DESC\`);
+          const unresolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted') ORDER BY created_at ASC`);
+          const resolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE status = 'Resolved' ORDER BY resolved_at DESC`);
+          const invoices = await neonSql(`SELECT * FROM sf_invoices ORDER BY created_at DESC`);
           const overdue5 = unresolved.filter((e: any) => e.created_at && Date.now() - new Date(e.created_at).getTime() > 5 * 24 * 60 * 60 * 1000);
           const sentInv = invoices.filter((i: any) => i.status === 'Sent');
           const pendingInv = invoices.filter((i: any) => i.status === 'Pending Payment');
