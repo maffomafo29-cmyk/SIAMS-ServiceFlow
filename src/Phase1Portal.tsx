@@ -25,7 +25,7 @@ export type GuestEnquiry = {
   resolutionNotes?: string; resolvedAt?: string; createdAt?: string;
 };
 
-const SIAMS_LOGO = 'https://i.ibb.co/V0PHGKKj/siams-logo-cropped-1.jpg';
+const SIAMS_LOGO = '/siams-logo.jpg';
 
 function generateWONumber(): string {
   const now = new Date(); const yyyy = now.getFullYear();
