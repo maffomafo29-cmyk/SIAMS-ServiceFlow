@@ -205,6 +205,77 @@ async function runMigrations() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  // ===== Phase 2: Catalog items (services & products) =====
+  await neonSql(\`
+    CREATE TABLE IF NOT EXISTS sf_catalog_items (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      category TEXT NOT NULL CHECK (category IN ('Service','Product')),
+      name TEXT NOT NULL,
+      code TEXT,
+      unit TEXT NOT NULL DEFAULT 'each',
+      unit_price NUMERIC NOT NULL DEFAULT 0,
+      active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  \`);
+  await neonSql(\`
+    CREATE TABLE IF NOT EXISTS sf_invoices (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      invoice_number TEXT NOT NULL,
+      guest_enquiry_id TEXT,
+      customer_name TEXT NOT NULL,
+      customer_contact TEXT,
+      site TEXT,
+      wo_number TEXT,
+      status TEXT NOT NULL DEFAULT 'Draft',
+      subtotal NUMERIC NOT NULL DEFAULT 0,
+      vat NUMERIC NOT NULL DEFAULT 0,
+      total NUMERIC NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'ZMW',
+      notes TEXT,
+      sent_at TIMESTAMPTZ,
+      paid_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  \`);
+  await neonSql(\`
+    CREATE TABLE IF NOT EXISTS sf_invoice_items (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      invoice_id TEXT NOT NULL,
+      catalog_item_id TEXT,
+      description TEXT NOT NULL,
+      category TEXT,
+      unit TEXT NOT NULL DEFAULT 'each',
+      quantity NUMERIC NOT NULL DEFAULT 1,
+      unit_price NUMERIC NOT NULL DEFAULT 0,
+      line_total NUMERIC NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  \`);
+  // Pre-seed catalog with realistic Zambian HVAC & Refrigeration items
+  const catalogSeed = [
+    { category: 'Service', name: 'Refrigerant Gas R404A Recharge', code: 'SVC-R404A', unit: 'kg', unit_price: 850 },
+    { category: 'Service', name: 'Cold Room Compressor Replacement', code: 'SVC-COMP', unit: 'each', unit_price: 4500 },
+    { category: 'Service', name: 'Commercial Freezer Thermostat Calibration', code: 'SVC-TSTAT', unit: 'each', unit_price: 350 },
+    { category: 'Service', name: 'Split Aircon Quarterly Preventive Service', code: 'SVC-PM-Q', unit: 'each', unit_price: 650 },
+    { category: 'Service', name: 'Condenser Fan Motor Replacement', code: 'SVC-FAN', unit: 'each', unit_price: 750 },
+    { category: 'Product', name: 'Copper Piping & Insulation (per meter)', code: 'PROD-CUPIPE', unit: 'meter', unit_price: 120 },
+    { category: 'Product', name: 'R404A Refrigerant Cylinder (10kg)', code: 'PROD-R404A', unit: 'cylinder', unit_price: 3200 },
+    { category: 'Product', name: 'Compressor Start Capacitor', code: 'PROD-CAP', unit: 'each', unit_price: 180 },
+    { category: 'Service', name: 'Cold Room Door Gasket Replacement', code: 'SVC-GASKET', unit: 'each', unit_price: 450 },
+    { category: 'Service', name: 'Refrigeration Leak Test & Repair', code: 'SVC-LEAK', unit: 'each', unit_price: 950 },
+  ];
+  for (const item of catalogSeed) {
+    const exists = await neonSql(\`SELECT 1 FROM sf_catalog_items WHERE code = $1\`, [item.code]);
+    if (!exists || exists.length === 0) {
+      await neonSql(
+        \`INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,TRUE)\`,
+        [item.category, item.name, item.code, item.unit, item.unit_price]
+      );
+    }
+  }
+
   await seedContractClients();
 }
 
@@ -689,7 +760,212 @@ export default async function handler(req: any, res: any) {
       const entity = parts[0];
       const id = parts[1];
       const action = parts[2];
-      const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns', 'contract_companies', 'contract_branches', 'guest_enquiries'];
+      
+    // ========== CATALOG ITEMS ROUTES ==========
+    if (path === '/api/catalog_items' || path === '/api/catalog_items/') {
+      if (req.method === 'GET') {
+        const activeOnly = new URL(req.url || '', \`http://localhost\`).searchParams.get('active');
+        let sql = \`SELECT * FROM sf_catalog_items\`;
+        const params = [];
+        if (activeOnly === 'true') {
+          sql += \` WHERE active = TRUE\`;
+        }
+        sql += \` ORDER BY category ASC, name ASC\`;
+        const rows = await neonSql(sql, params);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { category, name, code, unit, unit_price, active } = body;
+        if (!category || !name) { res.status(400).json({ error: 'Category and name required' }); return; }
+        const [row]: any = await neonSql(
+          \`INSERT INTO sf_catalog_items (category, name, code, unit, unit_price, active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *\`,
+          [category, name, code || null, unit || 'each', unit_price || 0, active !== false]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/catalog_items\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/catalog_items\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(\`SELECT * FROM sf_catalog_items WHERE id = $1\`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_catalog_items', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          \`UPDATE sf_catalog_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        await neonSql(\`DELETE FROM sf_catalog_items WHERE id = $1\`, [id]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== INVOICES ROUTES ==========
+    if (path === '/api/invoices' || path === '/api/invoices/') {
+      if (req.method === 'GET') {
+        const status = new URL(req.url || '', \`http://localhost\`).searchParams.get('status');
+        let sql = \`SELECT * FROM sf_invoices\`;
+        const params = [];
+        if (status) {
+          sql += \` WHERE status = $1\`;
+          params.push(status);
+        }
+        sql += \` ORDER BY created_at DESC\`;
+        const rows = await neonSql(sql, params);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes } = body;
+        if (!invoice_number || !customer_name) { res.status(400).json({ error: 'Invoice number and customer name required' }); return; }
+        const [row]: any = await neonSql(
+          \`INSERT INTO sf_invoices (invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *\`,
+          [invoice_number, guest_enquiry_id || null, customer_name, customer_contact || null, site || null, wo_number || null, status || 'Draft', subtotal || 0, vat || 0, total || 0, currency || 'ZMW', notes || null]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/invoices\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/invoices\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(\`SELECT * FROM sf_invoices WHERE id = $1\`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_invoices', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          \`UPDATE sf_invoices SET ${sc.setClause}, updated_at = NOW() WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        await neonSql(\`DELETE FROM sf_invoices WHERE id = $1\`, [id]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== INVOICE ITEMS ROUTES ==========
+    if (path === '/api/invoice_items' || path === '/api/invoice_items/') {
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total } = body;
+        if (!invoice_id || !description) { res.status(400).json({ error: 'Invoice and description required' }); return; }
+        const [row]: any = await neonSql(
+          \`INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *\`,
+          [invoice_id, catalog_item_id || null, description, category || null, unit || 'each', quantity || 1, unit_price || 0, line_total || 0]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/invoice_items\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/invoice_items\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(\`SELECT * FROM sf_invoice_items WHERE id = $1\`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_invoice_items', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          \`UPDATE sf_invoice_items SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *\`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        await neonSql(\`DELETE FROM sf_invoice_items WHERE id = $1\`, [id]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/invoices\/([a-f0-9-]+)\/items$/)) {
+      const id = path.match(/^\/api\/invoices\/([a-f0-9-]+)\/items$/)[1];
+      if (req.method === 'GET') {
+        const rows = await neonSql(\`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC\`, [id]);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== DAILY BRIEFING CRON ==========
+    if (path === '/api/cron/daily-briefing') {
+      if (req.method === 'POST' || req.method === 'GET') {
+        try {
+          const unresolved = await neonSql(\`SELECT * FROM sf_guest_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted') ORDER BY created_at ASC\`);
+          const resolved = await neonSql(\`SELECT * FROM sf_guest_enquiries WHERE status = 'Resolved' ORDER BY resolved_at DESC\`);
+          const invoices = await neonSql(\`SELECT * FROM sf_invoices ORDER BY created_at DESC\`);
+          const overdue5 = unresolved.filter((e: any) => e.created_at && Date.now() - new Date(e.created_at).getTime() > 5 * 24 * 60 * 60 * 1000);
+          const sentInv = invoices.filter((i: any) => i.status === 'Sent');
+          const pendingInv = invoices.filter((i: any) => i.status === 'Pending Payment');
+          const briefing = {
+            generated_at: new Date().toISOString(),
+            unresolved_count: unresolved.length,
+            unresolved_overdue_5days: overdue5.length,
+            overdue_items: overdue5.map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, days_open: Math.floor((Date.now() - new Date(e.created_at).getTime()) / 86400000) })),
+            resolved_count: resolved.length,
+            invoices_sent: sentInv.length,
+            invoices_pending_payment: pendingInv.length,
+            total_outstanding: pendingInv.reduce((sum: number, i: any) => sum + Number(i.total || 0), 0),
+          };
+          res.status(200).json({ ok: true, briefing });
+          return;
+        } catch (err: any) {
+          res.status(500).json({ error: err.message || 'Briefing failed' });
+          return;
+        }
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns', 'contract_companies', 'contract_branches', 'guest_enquiries', 'catalog_items', 'invoices', 'invoice_items'];
       if (!validEntities.includes(entity)) {
         res.status(404).json({ error: 'Unknown entity' });
         return;
