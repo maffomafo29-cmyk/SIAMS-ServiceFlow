@@ -419,7 +419,12 @@ export default async function handler(req: any, res: any) {
           res.status(400).json({ error: 'Email and password required' });
           return;
         }
-        const [user]: any = await neonSql(`SELECT * FROM sf_users WHERE email = $1`, [email]);
+        const userResult: any = await neonSql(`SELECT * FROM sf_users WHERE email = $1`, [email]);
+        if (userResult?.error) {
+          res.status(500).json({ ok: false, error: userResult.error });
+          return;
+        }
+        const user = userResult[0];
         if (!user) {
           res.status(401).json({ error: 'Invalid credentials' });
           return;
@@ -635,8 +640,12 @@ if (req.method === 'POST' && subPath === '/logout') {
           params.push(companyId);
         }
         sql += ` ORDER BY name ASC`;
-        const rows: any = await neonSql(sql, params);
-        res.status(200).json({ ok: true, data: rows });
+        const rowsResult: any = await neonSql(sql, params);
+        if (rowsResult?.error) {
+          res.status(500).json({ ok: false, error: rowsResult.error });
+          return;
+        }
+        res.status(200).json({ ok: true, data: rowsResult });
         return;
       }
       if (req.method === 'POST') {
@@ -694,8 +703,12 @@ if (req.method === 'POST' && subPath === '/logout') {
           params.push(status);
         }
         sql += ` ORDER BY created_at DESC`;
-        const rows: any = await neonSql(sql, params);
-        res.status(200).json({ ok: true, data: rows });
+        const rowsResult: any = await neonSql(sql, params);
+        if (rowsResult?.error) {
+          res.status(500).json({ ok: false, error: rowsResult.error });
+          return;
+        }
+        res.status(200).json({ ok: true, data: rowsResult });
         return;
       }
       if (req.method === 'POST') {
@@ -707,25 +720,35 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         // Optional account creation
         if (createAccount && accountPassword) {
-          const [existing]: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
+          const existingResult: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
+          if (existingResult?.error) {
+            res.status(500).json({ ok: false, error: existingResult.error });
+            return;
+          }
+          const existing = existingResult[0];
           if (!existing) {
             const passwordHash = hashPassword(accountPassword);
-            await neonSql(
+            const insertResult: any = await neonSql(
               `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email`,
               [contact, passwordHash, customer_name || null]
             );
+            if (insertResult?.error) {
+              res.status(500).json({ ok: false, error: insertResult.error });
+              return;
+            }
           }
         }
         const wonum = wo_number || (await generateWONumber());
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-        const [row]: any = await neonSql(
+        const insertResult: any = await neonSql(
           `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
-        if (row?.error) {
-          res.status(500).json({ ok: false, error: row.error });
+        if (insertResult?.error) {
+          res.status(500).json({ ok: false, error: insertResult.error });
           return;
         }
+        const [row] = insertResult;
         res.status(201).json({ ok: true, data: row });
         return;
       }
