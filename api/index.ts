@@ -21,7 +21,7 @@ if (DATABASE_URL) {
 }
 
 async function neonSql(sqlText: string, params: any[] = []): Promise<any> {
-  if (!neonApiUrl) return { error: 'DATABASE_URL not configured' };
+  if (!neonApiUrl) return [];
   try {
     const res = await fetch(neonApiUrl, {
       method: 'POST',
@@ -31,10 +31,11 @@ async function neonSql(sqlText: string, params: any[] = []): Promise<any> {
       },
       body: JSON.stringify({ sql: sqlText, params }),
     });
-    if (!res.ok) return { error: `Neon API error: ${res.status}` };
-    return res.json();
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : Array.isArray(data?.rows) ? data.rows : [];
   } catch (err: any) {
-    return { error: err.message || 'Database error' };
+    return [];
   }
 }
 
@@ -420,9 +421,6 @@ export default async function handler(req: any, res: any) {
           return;
         }
         const userResult: any = await neonSql(`SELECT * FROM sf_users WHERE email = $1`, [email]);
-        if (userResult?.error) {
-          res.status(500).json({ ok: false, error: userResult.error });
-          return;
         }
         const user = userResult[0];
         if (!user) {
@@ -641,9 +639,6 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         sql += ` ORDER BY name ASC`;
         const rowsResult: any = await neonSql(sql, params);
-        if (rowsResult?.error) {
-          res.status(500).json({ ok: false, error: rowsResult.error });
-          return;
         }
         res.status(200).json({ ok: true, data: rowsResult });
         return;
@@ -704,26 +699,20 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         sql += ` ORDER BY created_at DESC`;
         const rowsResult: any = await neonSql(sql, params);
-        if (rowsResult?.error) {
-          res.status(500).json({ ok: false, error: rowsResult.error });
-          return;
         }
         res.status(200).json({ ok: true, data: rowsResult });
         return;
       }
       if (req.method === 'POST') {
         const body = req.body || {};
-        const { wo_number, customer_name, contact, site, request, source, guest_type, company_id, branch_id, createAccount, accountPassword } = body;
+        const { wo_number, customer_name, contact, site, request, source, guest_type, company_id, branch_id, wantAccount, accountPassword } = body;
         if (!customer_name || !contact || !site || !request) {
           res.status(400).json({ error: 'Missing required fields' });
           return;
         }
         // Optional account creation
-        if (createAccount && accountPassword) {
+        if (wantAccount && accountPassword) {
           const existingResult: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
-          if (existingResult?.error) {
-            res.status(500).json({ ok: false, error: existingResult.error });
-            return;
           }
           const existing = existingResult[0];
           if (!existing) {
@@ -732,9 +721,6 @@ if (req.method === 'POST' && subPath === '/logout') {
               `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email`,
               [contact, passwordHash, customer_name || null]
             );
-            if (insertResult?.error) {
-              res.status(500).json({ ok: false, error: insertResult.error });
-              return;
             }
           }
         }
@@ -744,9 +730,6 @@ if (req.method === 'POST' && subPath === '/logout') {
           `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
-        if (insertResult?.error) {
-          res.status(500).json({ ok: false, error: insertResult.error });
-          return;
         }
         const [row] = insertResult;
         res.status(201).json({ ok: true, data: row });

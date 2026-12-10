@@ -54,7 +54,8 @@ export function FrontDoorPortal({
 }): any {
   const [guestForm, setGuestForm] = useState({ name: '', contact: '', site: '', request: '', password: '' });
   const [contractForm, setContractForm] = useState({ reporter: '', position: '', contact: '', equipment: '', fault: '' });
-  const [createAccount, setCreateAccount] = useState(false);
+  const [wantAccount, setWantAccount] = useState(false);
+  const [accountPassword, setAccountPassword] = useState('');
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
@@ -120,11 +121,11 @@ export function FrontDoorPortal({
       const body = {
         woNumber: wo, customerName: guestForm.name, contact: guestForm.contact,
         site: guestForm.site, request: guestForm.request, source: 'Front Door',
-        status: 'New', guestType: createAccount ? 'registered' : 'guest', receivedAt, responseBy,
-        createAccount: createAccount || false,
-        accountPassword: createAccount ? guestForm.password : null,
+        status: 'New', guestType: wantAccount ? 'registered' : 'guest', receivedAt, responseBy,
+        wantAccount: wantAccount || false,
+        accountPassword: wantAccount ? accountPassword : null,
       };
-      if (createAccount && !guestForm.password) {
+      if (wantAccount && !accountPassword) {
         setSubmitMsg('Please set a password to create an account.');
         setIsSubmitting(false);
         return;
@@ -286,13 +287,13 @@ export function FrontDoorPortal({
                     <p className="submitNote">Submitting creates a Work Order and triggers a 5-minute staff response timer.</p>
                     {submitMsg && <p className="errorMsg">{submitMsg}</p>}
                     <label className="accountCheckbox" style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#0f172a' }}>
-                      <input type="checkbox" checked={createAccount} onChange={(e) => setCreateAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer' }} />
+                      <input type="checkbox" checked={wantAccount} onChange={(e) => setWantAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer' }} />
                       Create an account with this email
                     </label>
-                    {createAccount && (
+                    {wantAccount && (
                       <div style={{ margin: '12px 0' }}>
                         <label style={{ display: 'block', marginBottom: 6, color: '#0f172a', fontWeight: 600, fontSize: 14 }}>Create Password</label>
-                        <input type="password" value={guestForm.password || ''} onChange={(e) => setGuestForm({ ...guestForm, password: e.target.value })} placeholder="Choose a password" className="glassInput" />
+                        <input type="password" value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} placeholder="Choose a password" className="glassInput" />
                       </div>
                     )}
                     <button type="submit" className="submitBtn" disabled={isSubmitting}>
