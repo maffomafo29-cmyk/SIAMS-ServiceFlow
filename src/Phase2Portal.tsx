@@ -12,7 +12,7 @@ import {
   Barcode, ShoppingCart, CreditCard, Send, Clock, RefreshCw, X,
 } from 'lucide-react';
 
-const SIAMS_LOGO = '/siams-logo.jpg';
+const SIAMS_LOGO = '/siams-logo.png';
 const VAT_RATE = 0.16; // 16% VAT (Zambia)
 
 export type CatalogItem = {

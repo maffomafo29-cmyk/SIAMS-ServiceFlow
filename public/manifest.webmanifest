@@ -9,7 +9,7 @@
   "theme_color": "#081d32",
   "icons": [
     {
-      "src": "/siams-logo.svg",
+      "src": "/siams-logo.png",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
