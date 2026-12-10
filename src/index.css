@@ -3196,3 +3196,159 @@ button.allNotificationRow:hover{background:#f5f8ff!important}
   align-self: flex-start;
   margin-left: 8px;
 }
+
+/* ============================================================
+   Phase 1: Print styles for branded PDF/work order output
+   ============================================================ */
+@media print {
+  .frontDoor, .staffBoard, .navBtn, .frontDoorLogin, .resolveBtn, .outlineBtn, .submitBtn,
+  .backBtn, .cardArrow, .companyCard, .branchCard, .boardTabs, .boardCardActions,
+  .resolveForm button, .tour, .activityWorkspace, .reportsWorkspace, .settingsPage {
+    display: none !important;
+  }
+  .printable, .printable * {
+    visibility: visible !important;
+  }
+  .printable {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #081d32 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .printable .frontDoorLogo,
+  .printable .companyLogo {
+    filter: none !important;
+    -webkit-filter: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #081d32 !important;
+    font-size: 12px !important;
+  }
+  .printHeader {
+    border-bottom: 2px solid #081d32;
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .printHeader img {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+  }
+  .printHeader h1 {
+    font-size: 18px;
+    margin: 0;
+    color: #081d32;
+  }
+  .printHeader span {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #64748b;
+  }
+  .printWO {
+    font-size: 16px;
+    font-weight: 700;
+    color: #dc2626;
+    margin-left: auto;
+  }
+  .printGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .printCard {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 16px;
+    background: #f8fafc;
+  }
+  .printCard h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #081d32;
+    margin: 0 0 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 6px;
+  }
+  .printRow {
+    font-size: 12px;
+    margin-bottom: 6px;
+    color: #334155;
+  }
+  .printRow b {
+    color: #081d32;
+    font-weight: 700;
+  }
+  .printTable {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 24px;
+  }
+  .printTable th {
+    background: #081d32;
+    color: #fff;
+    font-size: 11px;
+    text-transform: uppercase;
+    padding: 8px;
+    text-align: left;
+  }
+  .printTable td {
+    border: 1px solid #e2e8f0;
+    padding: 8px;
+    font-size: 11px;
+    color: #334155;
+  }
+  .printTable tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  .printBadge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .printBadge.new { background: #dbeafe; color: #1e40af; }
+  .printBadge.resolved { background: #dcfce7; color: #166534; }
+  .printBadge.overdue { background: #fee2e2; color: #991b1b; }
+  .printFooter {
+    margin-top: 32px;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 16px;
+    font-size: 9px;
+    color: #64748b;
+    text-align: center;
+  }
+  .no-print { display: none !important; }
+}
+
+/* Print button styling */
+.printBtn {
+  background: #081d32;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.printBtn:hover {
+  background: #1a2e4a;
+}

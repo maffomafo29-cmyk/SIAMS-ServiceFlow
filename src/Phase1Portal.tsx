@@ -1,7 +1,7 @@
 import {useState, useEffect} from 'react';
 import {
   getContractCompanies, getContractBranches, getGuestEnquiries,
-  createGuestEnquiry, resolveGuestEnquiry,
+  createGuestEnquiry, resolveGuestEnquiry, checkDuplicateGuestEnquiry,
 } from './api';
 import {
   Activity, Building2, ChevronRight, CheckCircle2, Clock3, Smartphone, X,
@@ -68,6 +68,23 @@ export function FrontDoorPortal({
   const [guestEnquiries, setGuestEnquiries] = useState<GuestEnquiry[]>([]);
 
   useEffect(() => {
+    // Restore device memory for company/branch selection
+    try {
+      const mem = localStorage.getItem('siams_branch_memory');
+      if (mem) {
+        const parsed = JSON.parse(mem);
+        if (parsed.companyId && parsed.branchId) {
+          const co = contractCompanies.find((c) => c.id === parsed.companyId);
+          const br = contractBranches.find((b) => b.id === parsed.branchId);
+          if (co && br) {
+            setSelectedCompany(co);
+            setSelectedBranch(br);
+            setFrontDoorStep('reporter');
+          }
+        }
+      }
+    } catch {}
+
     Promise.allSettled([
       getContractCompanies(),
       getContractBranches(),
@@ -83,10 +100,19 @@ export function FrontDoorPortal({
     c.name.toLowerCase().includes(companySearch.toLowerCase())
   );
 
+  const [dupCheck, setDupCheck] = useState<{duplicate: boolean; existing?: GuestEnquiry} | null>(null);
+
   const handleGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
+      // Duplicate fault guard: check for open unresolved ticket with similar request
+      const dup = await checkDuplicateGuestEnquiry('', guestForm.request);
+      if (dup.duplicate && dup.existing) {
+        setDupCheck(dup);
+        setIsSubmitting(false);
+        return;
+      }
       const wo = generateWONumber();
       const receivedAt = new Date().toISOString();
       const responseBy = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
@@ -311,7 +337,7 @@ export function FrontDoorPortal({
                       <div
                         key={b.id}
                         className="branchCard"
-                        onClick={() => { setSelectedBranch(b); setFrontDoorStep('reporter'); }}
+                        onClick={() => { setSelectedBranch(b); try { localStorage.setItem('siams_branch_memory', JSON.stringify({companyId: selectedCompany!.id, branchId: b.id})); } catch {}; setFrontDoorStep('reporter'); }}
                       >
                         <b>{b.name}</b>
                         <small>{b.address || '—'}</small>
