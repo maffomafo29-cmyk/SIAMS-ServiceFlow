@@ -1,16 +1,63 @@
-import React from 'react';import{createRoot}from'react-dom/client';import App from'./App';import'./index.css';
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './index.css';
 
-class ErrorBoundary extends React.Component<{children:React.ReactNode},{hasError:boolean;error?:Error}> {
-  constructor(props:{children:React.ReactNode}){super(props);this.state={hasError:false};}
-  static getDerivedStateFromError(_:Error){return{hasError:true};}
-  componentDidCatch(error:Error,errorInfo:React.ErrorInfo){console.error('React error boundary caught:',error,errorInfo);}
-  render(){if(this.state.hasError){return React.createElement('div',{className:'errorBoundary'},React.createElement('h2',null,'Something went wrong'),React.createElement('p',null,'The SIAMS ServiceFlow app encountered an error and refreshed.'),React.createElement('button',{onClick:()=>{this.setState({hasError:false});window.location.reload();}},'Reload page'));}return this.props.children;}
+// --- Global error handlers: make crashes visible instead of blank white screen ---
+function showErrorOnScreen(message: string) {
+  const root = document.getElementById('root');
+  if (!root) return;
+  root.innerHTML = `
+    <div style="font-family:sans-serif;padding:40px;text-align:center;background:#081d32;color:#fff;min-height:100vh;">
+      <h2 style="color:#ff6b6b;">SIAMS ServiceFlow — Runtime Error</h2>
+      <p style="margin:20px 0;">${message}</p>
+      <button onclick="location.reload()" style="padding:10px 20px;background:#16a6a0;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload Page</button>
+    </div>
+  `;
 }
 
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App/>
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+window.onerror = (msg, url, line, col, error) => {
+  console.error('Uncaught JS error:', msg, url, line, col, error);
+  showErrorOnScreen(`Uncaught error: ${msg}\n${url}:${line}:${col}`);
+  return true;
+};
+
+window.onunhandledrejection = (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+  showErrorOnScreen(`Unhandled promise rejection: ${String(event.reason)}`);
+};
+
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  showErrorOnScreen('DOM element #root not found in index.html.');
+} else {
+  class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error?: Error }> {
+    constructor(props: { children: React.ReactNode }) {
+      super(props);
+      this.state = { hasError: false };
+    }
+    static getDerivedStateFromError(_: Error) { return { hasError: true }; }
+    componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+      console.error('React error boundary caught:', error, errorInfo);
+    }
+    render() {
+      if (this.state.hasError) {
+        return React.createElement('div', { className: 'errorBoundary', style: { padding: 40, textAlign: 'center', background: '#081d32', color: '#fff', minHeight: '100vh', fontFamily: 'sans-serif' } },
+          React.createElement('h2', { style: { color: '#ff6b6b' } }, 'Something went wrong'),
+          React.createElement('p', null, 'The SIAMS ServiceFlow app encountered an error:'),
+          React.createElement('pre', { style: { textAlign: 'left', color: '#ff6b6b', fontSize: 12, maxWidth: 600, margin: '0 auto' } }, this.state.error?.message || 'Unknown error'),
+          React.createElement('button', { onClick: () => { this.setState({ hasError: false }); window.location.reload(); }, style: { padding: '10px 20px', background: '#16a6a0', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' } }, 'Reload page')
+        );
+      }
+      return this.props.children;
+    }
+  }
+
+  createRoot(rootEl).render(
+    React.createElement(React.StrictMode, null,
+      React.createElement(ErrorBoundary, null,
+        React.createElement(App)
+      )
+    )
+  );
+}
