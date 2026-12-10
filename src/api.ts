@@ -92,3 +92,99 @@ export async function loadAllData() {
     reviewCampaigns: getData(5),
   };
 }
+
+// ===== Phase 1: Contract Companies =====
+export async function getContractCompanies() {
+  const r = await fetch(API + '/contract_companies');
+  return await safeJson(r) || { ok: false, data: [] };
+}
+export async function createContractCompany(body: any) {
+  const r = await fetch(API + '/contract_companies', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function updateContractCompany(id: string, body: any) {
+  const r = await fetch(API + '/contract_companies/' + id, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function deleteContractCompany(id: string) {
+  const r = await fetch(API + '/contract_companies/' + id, { method: 'DELETE' });
+  return await safeJson(r) || { ok: false };
+}
+
+// ===== Phase 1: Contract Branches =====
+export async function getContractBranches(companyId?: string) {
+  const url = companyId ? API + '/contract_branches?company_id=' + encodeURIComponent(companyId) : API + '/contract_branches';
+  const r = await fetch(url);
+  return await safeJson(r) || { ok: false, data: [] };
+}
+export async function createContractBranch(body: any) {
+  const r = await fetch(API + '/contract_branches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function updateContractBranch(id: string, body: any) {
+  const r = await fetch(API + '/contract_branches/' + id, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function deleteContractBranch(id: string) {
+  const r = await fetch(API + '/contract_branches/' + id, { method: 'DELETE' });
+  return await safeJson(r) || { ok: false };
+}
+
+// ===== Phase 1: Guest Enquiries =====
+export async function getGuestEnquiries(status?: string) {
+  const url = status ? API + '/guest_enquiries?status=' + encodeURIComponent(status) : API + '/guest_enquiries';
+  const r = await fetch(url);
+  return await safeJson(r) || { ok: false, data: [] };
+}
+export async function createGuestEnquiry(body: any) {
+  const r = await fetch(API + '/guest_enquiries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function getGuestEnquiry(id: string) {
+  const r = await fetch(API + '/guest_enquiries/' + id);
+  return await safeJson(r) || { ok: false };
+}
+export async function updateGuestEnquiry(id: string, body: any) {
+  const r = await fetch(API + '/guest_enquiries/' + id, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function resolveGuestEnquiry(id: string, technician?: string, resolutionNotes?: string) {
+  const r = await fetch(API + '/guest_enquiries/' + id + '/resolve', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ technician, resolution_notes: resolutionNotes }),
+  });
+  return await safeJson(r) || { ok: false };
+}
+export async function checkDuplicateGuestEnquiry(branchId: string, request: string) {
+  const r = await fetch(API + '/guest_enquiries/duplicate-check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ branch_id: branchId, request }),
+  });
+  return await safeJson(r) || { ok: false, duplicate: false };
+}

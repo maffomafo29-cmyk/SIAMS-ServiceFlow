@@ -158,6 +158,54 @@ async function runMigrations() {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  // ===== Phase 1: Contract companies & branches =====
+  await neonSql(`
+    CREATE TABLE IF NOT EXISTS sf_contract_companies (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      name TEXT NOT NULL,
+      site TEXT,
+      address TEXT,
+      logo TEXT,
+      active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await neonSql(`
+    CREATE TABLE IF NOT EXISTS sf_contract_branches (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      company_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      address TEXT,
+      contact_person TEXT,
+      phone TEXT,
+      email TEXT,
+      active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  // ===== Phase 1: Guest enquiries (front-door work orders) =====
+  await neonSql(`
+    CREATE TABLE IF NOT EXISTS sf_guest_enquiries (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      wo_number TEXT UNIQUE NOT NULL,
+      customer_name TEXT NOT NULL,
+      contact TEXT NOT NULL,
+      site TEXT NOT NULL,
+      request TEXT NOT NULL,
+      source TEXT NOT NULL DEFAULT 'Front Door',
+      status TEXT NOT NULL DEFAULT 'New',
+      guest_type TEXT NOT NULL DEFAULT 'guest',
+      company_id TEXT,
+      branch_id TEXT,
+      received_at TIMESTAMPTZ DEFAULT NOW(),
+      response_by TIMESTAMPTZ,
+      technician TEXT,
+      resolution_notes TEXT,
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await seedContractClients();
 }
 
 function hashPassword(password: string): string {
@@ -175,6 +223,60 @@ function verifyPassword(password: string, stored: string): boolean {
 
 function generateToken(): string {
   return crypto.randomBytes(32).toString('hex');
+}
+
+async function generateWONumber(): Promise<string> {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  // Retry up to 8 times to guarantee uniqueness against the UNIQUE constraint
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const xxxx = Math.floor(Math.random() * 9000) + 1000;
+    const candidate = `WO-${yyyy}-${xxxx}`;
+    const existing: any = await neonSql(`SELECT 1 FROM sf_guest_enquiries WHERE wo_number = $1`, [candidate]);
+    if (existing.length === 0) return candidate;
+  }
+  // Fallback: timestamp-based suffix guarantees uniqueness
+  return `WO-${yyyy}-${Date.now().toString().slice(-6)}`;
+}
+
+async function seedContractClients() {
+  // Pre-seed contracted client companies & branches (idempotent)
+  const shoprite: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Shoprite' LIMIT 1`);
+  let shopriteId = shoprite.length > 0 ? shoprite[0].id : null;
+  if (!shopriteId) {
+    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Shoprite', 'Lusaka', 'Shoprite Zambia') RETURNING id`);
+    shopriteId = row.id;
+  }
+  const absa: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Absa' LIMIT 1`);
+  let absaId = absa.length > 0 ? absa[0].id : null;
+  if (!absaId) {
+    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Absa', 'Lusaka', 'Absa Bank Zambia') RETURNING id`);
+    absaId = row.id;
+  }
+  const branchSeeds = [
+    { company_id: shopriteId, name: 'Manda Hill', address: 'Manda Hill Shopping Mall, Great East Road, Lusaka' },
+    { company_id: shopriteId, name: 'Cairo Road', address: 'Cairo Road, Lusaka' },
+    { company_id: absaId, name: 'Lusaka', address: 'Head Office, Cairo Road, Lusaka' },
+  ];
+  for (const b of branchSeeds) {
+    await neonSql(`INSERT INTO sf_contract_branches (company_id, name, address) SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM sf_contract_branches WHERE company_id = $1 AND name = $2)`, [b.company_id, b.name, b.address]);
+  }
+}
+
+
+const COLUMN_WHITELISTS: Record<string, string[]> = {
+  sf_contract_companies: ['name', 'site', 'address', 'logo', 'active'],
+  sf_contract_branches: ['company_id', 'name', 'address', 'contact_person', 'phone', 'email', 'active'],
+  sf_guest_enquiries: ['customer_name', 'contact', 'site', 'request', 'source', 'status', 'guest_type', 'company_id', 'branch_id', 'technician', 'resolution_notes', 'response_by'],
+};
+
+function safeSetClause(entity: string, body: any): { setClause: string; values: any[] } | null {
+  const allowed = COLUMN_WHITELISTS[entity] || [];
+  const keys = Object.keys(body).filter((k) => allowed.includes(k) && body[k] !== undefined);
+  if (keys.length === 0) return null;
+  const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
+  const values = keys.map((k) => body[k]);
+  return { setClause, values };
 }
 
 function checkSecret(req: any): boolean {
@@ -323,6 +425,7 @@ export default async function handler(req: any, res: any) {
             return;
           }
         }
+
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const [enquiry]: any = await neonSql(
           `INSERT INTO sf_enquiries (external_id, source, customer, contact, site, request, status, response_mode, response_by, metadata) VALUES ($1,$2,$3,$4,$5,$6,'New',NULL,$7,$8) RETURNING *`,
@@ -370,13 +473,223 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    // ========== CONTRACT COMPANIES ROUTES ==========
+    if (path === '/api/contract_companies' || path === '/api/contract_companies/') {
+      if (req.method === 'GET') {
+        const rows: any = await neonSql(`SELECT * FROM sf_contract_companies ORDER BY name ASC`);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { name, site, address, logo, active } = body;
+        if (!name) { res.status(400).json({ error: 'Company name required' }); return; }
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_contract_companies (name, site, address, logo, active) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+          [name, site || null, address || null, logo || null, active !== false]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/contract_companies\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/contract_companies\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(`SELECT * FROM sf_contract_companies WHERE id = $1`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_contract_companies', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          `UPDATE sf_contract_companies SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        await neonSql(`DELETE FROM sf_contract_companies WHERE id = $1`, [id]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== CONTRACT BRANCHES ROUTES ==========
+    if (path === '/api/contract_branches' || path === '/api/contract_branches/') {
+      if (req.method === 'GET') {
+        const companyId = new URL(req.url || '', `http://localhost`).searchParams.get('company_id');
+        let sql = `SELECT * FROM sf_contract_branches`;
+        const params: any[] = [];
+        if (companyId) {
+          sql += ` WHERE company_id = $1`;
+          params.push(companyId);
+        }
+        sql += ` ORDER BY name ASC`;
+        const rows: any = await neonSql(sql, params);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { company_id, name, address, contact_person, phone, email, active } = body;
+        if (!company_id || !name) { res.status(400).json({ error: 'Company and branch name required' }); return; }
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_contract_branches (company_id, name, address, contact_person, phone, email, active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+          [company_id, name, address || null, contact_person || null, phone || null, email || null, active !== false]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/contract_branches\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/contract_branches\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(`SELECT * FROM sf_contract_branches WHERE id = $1`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_contract_branches', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          `UPDATE sf_contract_branches SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        await neonSql(`DELETE FROM sf_contract_branches WHERE id = $1`, [id]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== GUEST ENQUIRIES ROUTES ==========
+    if (path === '/api/guest_enquiries' || path === '/api/guest_enquiries/') {
+      if (req.method === 'GET') {
+        const status = new URL(req.url || '', `http://localhost`).searchParams.get('status');
+        let sql = `SELECT * FROM sf_guest_enquiries`;
+        const params: any[] = [];
+        if (status) {
+          sql += ` WHERE status = $1`;
+          params.push(status);
+        }
+        sql += ` ORDER BY created_at DESC`;
+        const rows: any = await neonSql(sql, params);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { wo_number, customer_name, contact, site, request, source, guest_type, company_id, branch_id } = body;
+        if (!customer_name || !contact || !site || !request) {
+          res.status(400).json({ error: 'Missing required fields' });
+          return;
+        }
+        const wonum = wo_number || (await generateWONumber());
+        const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
+          [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
+        );
+        res.status(201).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/guest_enquiries\/([a-f0-9-]+)$/)) {
+      const id = path.match(/^\/api\/guest_enquiries\/([a-f0-9-]+)$/)[1];
+      if (req.method === 'GET') {
+        const [row]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [id]);
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const sc = safeSetClause('sf_guest_enquiries', body);
+        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        const [row]: any = await neonSql(
+          `UPDATE sf_guest_enquiries SET ${sc.setClause} WHERE id = $${sc.values.length + 1} RETURNING *`,
+          [...sc.values, id]
+        );
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/guest_enquiries\/([a-f0-9-]+)\/resolve$/)) {
+      const id = path.match(/^\/api\/guest_enquiries\/([a-f0-9-]+)\/resolve$/)[1];
+      if (req.method === 'PUT') {
+        const body = req.body || {};
+        const { technician, resolution_notes } = body;
+        await neonSql(
+          `UPDATE sf_guest_enquiries SET status = 'Resolved', technician = COALESCE($1, technician), resolution_notes = COALESCE($2, resolution_notes), resolved_at = NOW() WHERE id = $3 RETURNING *`,
+          [technician || null, resolution_notes || null, id]
+        );
+        const [row]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [id]);
+        res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    if (path.match(/^\/api\/guest_enquiries\/duplicate-check$/)) {
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { branch_id, request } = body;
+        if (!branch_id || !request) {
+          res.status(400).json({ error: 'Missing branch_id or request' });
+          return;
+        }
+        const keyword = `%${request.split(' ')[0]}%`;
+        const existing: any = await neonSql(
+          `SELECT * FROM sf_guest_enquiries WHERE branch_id = $1 AND status IN ('New','Assigned','In Progress') AND request ILIKE $2 ORDER BY created_at DESC LIMIT 1`,
+          [branch_id, keyword]
+        );
+        if (existing.length > 0) {
+          res.status(200).json({ ok: true, duplicate: true, existing: existing[0] });
+          return;
+        }
+        res.status(200).json({ ok: true, duplicate: false });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
     // ========== DATA ROUTES ==========
     if (path.startsWith('/api/data')) {
       const parts = path.replace('/api/data', '').split('/').filter(Boolean);
       const entity = parts[0];
       const id = parts[1];
       const action = parts[2];
-      const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns'];
+      const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns', 'contract_companies', 'contract_branches', 'guest_enquiries'];
       if (!validEntities.includes(entity)) {
         res.status(404).json({ error: 'Unknown entity' });
         return;

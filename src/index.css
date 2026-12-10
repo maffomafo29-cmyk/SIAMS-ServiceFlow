@@ -2625,3 +2625,574 @@ button.allNotificationRow:hover{background:#f5f8ff!important}
 }
 .notificationFocus:focus{outline:2px solid #5686f5!important}
 @media(prefers-reduced-motion:reduce){.notificationFocus{animation:none!important;box-shadow:0 0 0 4px rgba(71,118,208,.18)!important}}
+
+/* ============================================================
+   Phase 1: Front Door Portal — iOS frosted glass
+   ============================================================ */
+.frontDoor {
+  min-height: 100vh;
+  width: 100vw;
+  background: #081d32;
+  position: relative;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+.frontDoorBackdrop {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #081d32 0%, #1a2e4a 100%);
+  background-image: var(--hero-bg, none);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+.frontDoorGlass {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 40px 20px;
+  position: relative;
+  z-index: 1;
+}
+.frontDoorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 40px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.frontDoorLogo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+.frontDoorTitle {
+  flex: 1;
+  margin: 0 20px;
+  color: #fff;
+}
+.frontDoorTitle span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #94a3b8;
+  margin-bottom: 6px;
+  display: block;
+}
+.frontDoorTitle h1 {
+  font-size: 32px;
+  margin: 0 0 8px 0;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.frontDoorTitle p {
+  font-size: 15px;
+  color: #cbd5e1;
+  margin: 0;
+}
+.frontDoorLogin {
+  background: rgba(255,255,255,0.9);
+  border: none;
+  border-radius: 10px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #081d32;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.frontDoorLogin:hover {
+  background: #fff;
+}
+
+/* Entry cards */
+.frontDoorCards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 40px;
+}
+.frontDoorCard {
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 16px;
+  padding: 24px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  color: #fff;
+}
+.frontDoorCard:hover {
+  background: rgba(255,255,255,0.12);
+  transform: translateY(-2px);
+  border-color: rgba(255,255,255,0.2);
+}
+.cardIcon {
+  width: 44px;
+  height: 44px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  color: #fff;
+}
+.frontDoorCard h3 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.frontDoorCard p {
+  margin: 0 0 14px 0;
+  font-size: 14px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+.cardArrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* Flow steps */
+.frontDoorFlow {
+  max-width: 520px;
+  margin: 0 auto;
+}
+.backBtn {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 24px;
+  padding: 0;
+}
+.flowStep {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #94a3b8;
+  margin-bottom: 8px;
+  display: block;
+}
+.frontDoorFlow h2 {
+  font-size: 26px;
+  margin: 0 0 8px 0;
+  font-weight: 700;
+  color: #fff;
+}
+.frontDoorFlow p {
+  font-size: 15px;
+  color: #cbd5e1;
+  margin: 0 0 24px 0;
+}
+.frontDoorFlow label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.frontDoorFlow input,
+.frontDoorFlow textarea {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.2);
+  background: rgba(255,255,255,0.05);
+  color: #fff;
+  font-size: 15px;
+  font-family: inherit;
+}
+.frontDoorFlow input:focus,
+.frontDoorFlow textarea:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+.frontDoorFlow textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.submitNote {
+  font-size: 13px;
+  color: #94a3b8;
+  margin-top: 8px;
+  margin-bottom: 20px;
+}
+.errorMsg {
+  color: #f87171;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+.submitBtn {
+  width: 100%;
+  background: #3b82f6;
+  border: none;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  margin-top: 8px;
+}
+.submitBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.submitBtn:hover:not(:disabled) {
+  background: #2563eb;
+}
+.outlineBtn {
+  width: 100%;
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.3);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  margin-top: 12px;
+}
+.outlineBtn:hover {
+  background: rgba(255,255,255,0.1);
+}
+
+/* Success screen */
+.successScreen {
+  text-align: center;
+  padding: 40px 20px;
+}
+.successIcon {
+  width: 64px;
+  height: 64px;
+  background: rgba(34,197,94,0.2);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px auto;
+  color: #22c55e;
+}
+.successScreen h2 {
+  font-size: 24px;
+  margin: 0 0 12px 0;
+  color: #fff;
+}
+.successScreen p {
+  color: #cbd5e1;
+  margin: 0 0 20px 0;
+}
+.woNumber {
+  font-size: 20px;
+  font-weight: 700;
+  color: #22c55e;
+  margin: 16px 0;
+}
+
+/* Company/branch selection */
+.companyList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+.companyCard,
+.branchCard {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: all 0.2s ease;
+}
+.companyCard:hover,
+.branchCard:hover {
+  background: rgba(255,255,255,0.1);
+  border-color: rgba(255,255,255,0.2);
+}
+.companyLogo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.companyCard > div,
+.branchCard > div {
+  flex: 1;
+  min-width: 0;
+}
+.companyCard > div b,
+.branchCard > div b {
+  display: block;
+  color: #fff;
+  font-size: 15px;
+}
+.companyCard > div small,
+.branchCard > div small {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+/* Login wrapper */
+.frontDoorLoginWrap {
+  max-width: 400px;
+  margin: 60px auto;
+  padding: 20px;
+  position: relative;
+  z-index: 1;
+}
+.loginCard {
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 20px;
+  padding: 32px 24px;
+  color: #fff;
+}
+.loginCard .frontDoorLogo {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 20px;
+}
+.loginCard h2 {
+  font-size: 24px;
+  margin: 0 0 8px 0;
+  font-weight: 700;
+}
+.loginCard p {
+  font-size: 14px;
+  color: #94a3b8;
+  margin: 0 0 24px 0;
+}
+
+/* ============================================================
+   Phase 1: Staff Enquiry Board
+   ============================================================ */
+.staffBoard {
+  padding: 24px;
+}
+.boardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.boardHeader h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: #081d32;
+  margin: 0;
+}
+.boardTabs {
+  display: flex;
+  gap: 8px;
+}
+.boardTabs button {
+  background: rgba(8,29,50,0.05);
+  border: 1px solid rgba(8,29,50,0.1);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #081d32;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.boardTabs button.active {
+  background: #081d32;
+  color: #fff;
+}
+.boardGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.boardColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.boardColHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #081d32;
+}
+.boardColHead span {
+  color: #081d32;
+}
+.boardColHead h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #081d32;
+  margin: 0;
+  flex: 1;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #e2e8f0;
+  color: #081d32;
+}
+.boardColBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+.boardEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: #64748b;
+}
+.boardCard {
+  background: #fff;
+  border: 1px solid rgba(8,29,50,0.1);
+  border-radius: 12px;
+  padding: 16px;
+  transition: all 0.2s ease;
+}
+.boardCard:hover {
+  border-color: #3b82f6;
+  box-shadow: 0 4px 12px rgba(8,29,50,0.08);
+}
+.boardCard.overdue {
+  border-left: 4px solid #dc2626;
+  background: #fef2f2;
+}
+.boardCard.resolvedCard {
+  border-left: 4px solid #22c55e;
+  background: #f0fdf4;
+}
+.boardCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+.boardCardTop b {
+  font-size: 13px;
+  color: #081d32;
+  font-weight: 700;
+}
+.boardCardBody div {
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #334155;
+}
+.boardCardBody b {
+  color: #081d32;
+  font-weight: 600;
+}
+.boardCardBody small {
+  color: #64748b;
+}
+.overdueBadge {
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+.resolvedBadge {
+  background: #22c55e;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+.overdueNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #dc2626;
+  margin-top: 8px;
+}
+.boardCardActions {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(8,29,50,0.08);
+}
+.resolveBtn {
+  background: #081d32;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.resolveBtn:hover {
+  background: #1a2e4a;
+}
+.resolveForm {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.resolveForm label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #081d32;
+}
+.resolveForm input,
+.resolveForm textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.resolveForm button.primary {
+  background: #081d32;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+  align-self: flex-start;
+}
+.resolveForm button.outline {
+  background: transparent;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+  align-self: flex-start;
+  margin-left: 8px;
+}
