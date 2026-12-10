@@ -5,7 +5,7 @@ import {
   getInvoices, createInvoice, updateInvoice, deleteInvoice,
   getInvoiceItems, createInvoiceItem, updateInvoiceItem, deleteInvoiceItem,
   getGuestEnquiries, resolveGuestEnquiry, checkDuplicateGuestEnquiry,
-  getDailyBriefing,
+  getDailyBriefing, apiPost,
 } from './api';
 import {
   Plus, Edit2, Trash2, Save, Copy, Mail, Phone, FileText,
@@ -184,10 +184,7 @@ export function QuoteFromEnquiry({ enquiry, onClose, onQuoteCreated }: { enquiry
     try {
       const quoteValue = total;
       // Create the quotation via the existing data entity endpoint
-      const r = await fetch(API + '/data/quotes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const r = await apiPost('/data/quotes', {
           customer: enquiry.customer || enquiry.customerName || 'Walk-in Customer',
           job: `Quotation for: ${enquiry.request || enquiry.job || 'Service work'}`,
           value: quoteValue,
@@ -195,14 +192,13 @@ export function QuoteFromEnquiry({ enquiry, onClose, onQuoteCreated }: { enquiry
           next: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toLocaleDateString(),
           status: 'Awaiting response',
           metadata: { sourceEnquiryId: enquiry.id, scope: enquiry.request || enquiry.job || '', items },
-        }),
-      });
-      const d = await r.json();
+        });
+      const d = r;
       if (d.ok) {
         onQuoteCreated?.();
         onClose();
       } else {
-        window.alert('Failed to create quotation: ' + (d.error || 'unknown error'));
+        window.alert('Failed to create quotation: HTTP ' + d.status + '.');
       }
     } catch {
       window.alert('Network error creating quotation.');

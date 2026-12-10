@@ -110,6 +110,26 @@ body {
   box-shadow: 0 4px 16px rgba(45, 109, 170, 0.35);
 }
 
+
+/* Logo badge — luminous circular container on dark backgrounds */
+.logoBadge {
+  background: rgba(255, 255, 255, 0.92);
+  padding: 6px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+/* Dark-background text — crisp white or ice-blue */
+.textOnDark { color: #ffffff !important; }
+.textOnDarkIce { color: #dbeafe !important; }
+
+/* Glass-card text — high-contrast dark slate/navy */
+.textOnGlass { color: #0f172a !important; }
+.textOnGlassMuted { color: #1e293b !important; }
+
 .brandText {
   display: flex;
   flex-direction: column;
@@ -460,6 +480,548 @@ body {
   .routeTitle {
     font-size: 24px;
   }
+}
+
+
+/* ============================================================
+   PHASE 1 — FRONT DOOR PORTAL (/) — contrast & glass
+   ============================================================ */
+.frontDoor {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.frontDoorBackdrop {
+  position: relative;
+  flex: 1;
+  padding: 32px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.frontDoorGlass {
+  max-width: 640px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 26px;
+  box-shadow: 0 20px 50px rgba(8, 29, 50, 0.20);
+  padding: 32px;
+}
+
+.frontDoorHeader {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.frontDoorLogo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.frontDoorTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.frontDoorTitle span {
+  font: 700 11px 'IBM Plex Sans', Arial, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--siams-primary);
+}
+
+.frontDoorTitle h1 {
+  font: 700 28px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0;
+}
+
+.frontDoorTitle p {
+  font-size: 13px;
+  color: #1e293b;
+  margin: 2px 0 0;
+}
+
+.frontDoorLogin {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--siams-primary);
+  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.frontDoorLogin:hover {
+  background: rgba(45, 109, 170, 0.10);
+}
+
+/* Front door cards — welcome step */
+.frontDoorCards {
+  display: flex;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.frontDoorCard {
+  flex: 1;
+  min-height: 120px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.frontDoorCard:hover {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: var(--siams-primary);
+  transform: translateY(-2px);
+}
+
+.cardIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(45, 109, 170, 0.15);
+  display: grid;
+  place-items: center;
+  color: var(--siams-primary);
+}
+
+.frontDoorCard h3 {
+  font: 600 15px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0;
+}
+
+.frontDoorCard p {
+  font-size: 12px;
+  color: #1e293b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.cardArrow {
+  margin-top: auto;
+  font: 600 12px 'IBM Plex Sans', Arial, sans-serif;
+  color: var(--siams-primary);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Front door flow — guest/contract/reporter steps */
+.frontDoorFlow {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.backBtn {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  color: var(--siams-primary);
+  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flowStep {
+  font: 600 10px 'IBM Plex Sans', Arial, sans-serif;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--siams-teal);
+}
+
+.frontDoorFlow h2 {
+  font: 700 24px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0 0 4px;
+}
+
+.frontDoorFlow p {
+  font-size: 13px;
+  color: #1e293b;
+  margin: 0 0 16px;
+}
+
+.submitNote {
+  font-size: 12px;
+  color: #1e293b;
+  margin-top: 4px;
+}
+
+.errorMsg {
+  font-size: 12px;
+  color: #c0392b;
+  font-weight: 600;
+  margin: 8px 0;
+}
+
+.submitBtn {
+  width: 100%;
+  padding: 12px 20px;
+  background: linear-gradient(135deg, var(--siams-primary) 0%, #1a4d7a 100%);
+  color: #ffffff;
+  border: 0;
+  border-radius: 14px;
+  font: 600 15px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+.submitBtn:hover:not(:disabled) {
+  filter: brightness(1.05);
+  box-shadow: 0 8px 24px rgba(45, 109, 170, 0.35);
+}
+
+.submitBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.outlineBtn {
+  width: 100%;
+  padding: 10px 20px;
+  background: rgba(255, 255, 255, 0.60);
+  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  font: 600 14px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+.outlineBtn:hover {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: var(--siams-primary);
+}
+
+/* Company / branch selection cards */
+.companyList {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.companyCard, .branchCard {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  border-radius: 14px;
+  padding: 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.companyCard:hover, .branchCard:hover {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: var(--siams-primary);
+}
+
+.companyCard img, .branchCard img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+/* Login card */
+.loginCard {
+  text-align: center;
+  padding: 32px 24px;
+}
+
+.loginCard h2 {
+  font: 700 20px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0 0 4px;
+}
+
+.loginCard p {
+  font-size: 13px;
+  color: #1e293b;
+  margin: 0 0 20px;
+}
+
+.loginCard form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.loginCard label {
+  font: 500 13px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  display: block;
+  text-align: left;
+  margin-bottom: 4px;
+}
+
+.loginCard input {
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  font: 400 14px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  outline: none;
+}
+
+.loginCard input::placeholder {
+  color: #5a7490;
+}
+
+.loginCard small {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #5a7490;
+}
+
+/* Staff board */
+.staffBoard {
+  padding: 24px 0;
+}
+
+.boardHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.boardHeader h2 {
+  font: 700 20px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0;
+}
+
+.boardTabs {
+  display: flex;
+  gap: 8px;
+}
+
+.boardTabs button {
+  padding: 6px 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.80);
+  border-radius: 10px;
+  font: 500 12px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.boardTabs button.active {
+  background: var(--siams-primary);
+  color: #ffffff;
+  border-color: var(--siams-primary);
+}
+
+.boardGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.boardColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.boardColHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid rgba(45, 109, 170, 0.30);
+}
+
+.boardColHead h3 {
+  font: 600 14px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  margin: 0;
+}
+
+.boardColHead span {
+  font-size: 11px;
+  color: var(--siams-primary);
+}
+
+.boardColBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.boardEmpty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: #1e293b;
+}
+
+.boardCard {
+  background: rgba(255, 255, 255, 0.70);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.boardCard.overdue {
+  border-left: 4px solid #c0392b;
+}
+
+.boardCard.resolvedCard {
+  opacity: 0.85;
+}
+
+.boardCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.boardCardTop b {
+  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+}
+
+.badge {
+  font: 600 10px 'IBM Plex Sans', Arial, sans-serif;
+  padding: 2px 8px;
+  border-radius: 10px;
+  color: #0f172a;
+}
+
+.badge.overdueBadge {
+  background: rgba(192, 57, 43, 0.12);
+  color: #c0392b;
+  border: 1px solid rgba(192, 57, 43, 0.30);
+}
+
+.badge.resolvedBadge {
+  background: rgba(30, 161, 85, 0.12);
+  color: var(--siams-accent);
+  border: 1px solid rgba(30, 161, 85, 0.30);
+}
+
+.boardCardBody div {
+  font-size: 12px;
+  color: #1e293b;
+  margin: 2px 0;
+}
+
+.boardCardBody b {
+  color: #0f172a;
+}
+
+.boardCardBody small {
+  color: #5a7490;
+}
+
+.overdueNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #c0392b;
+}
+
+.boardCardActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.resolveBtn {
+  flex: 1;
+  padding: 8px;
+  background: var(--siams-primary);
+  color: #ffffff;
+  border: 0;
+  border-radius: 8px;
+  font: 500 12px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+}
+
+.resolveBtn:hover {
+  filter: brightness(1.05);
+}
+
+.resolveForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.50);
+  border-radius: 10px;
+}
+
+.resolveForm label {
+  font: 500 12px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.resolveForm input, .resolveForm textarea {
+  width: 100%;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
+  font: 400 13px 'IBM Plex Sans', Arial, sans-serif;
+  color: #0f172a;
+}
+
+.resolveForm button {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 0;
+  font: 500 13px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+}
+
+.resolveForm button.primary {
+  background: var(--siams-accent);
+  color: #ffffff;
+}
+
+.resolveForm button.outline {
+  background: rgba(255, 255, 255, 0.70);
+  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.resolveForm button.primary:hover {
+  filter: brightness(1.05);
 }
 
 /* ============================================================

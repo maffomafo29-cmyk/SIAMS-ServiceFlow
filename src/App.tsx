@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight } from 'lucide-react';
-import { loginAuth } from './api';
+import { loginAuth, API } from './api';
 
 // ============================================================
 // TYPES
@@ -39,12 +39,12 @@ const SIAMS_LOGO = '/siams-logo.png';
 function LogoLockup({ subtitle }: { subtitle?: boolean }) {
   return (
     <div className="brandLockup">
-      <div className="brandMark">
+      <div className="brandMark logoBadge">
         <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
       </div>
       <div className="brandText">
-        <b>SIAMS RB</b>
-        {subtitle && <span>Engineering &amp; Refrigeration — Zambia</span>}
+        <b className="textOnDark">SIAMS RB</b>
+        {subtitle && <span className="textOnDarkIce">Engineering &amp; Refrigeration — Zambia</span>}
       </div>
     </div>
   );
@@ -56,7 +56,7 @@ function LogoLockup({ subtitle }: { subtitle?: boolean }) {
 function PublicPage() {
   const [category, setCategory] = useState<string>('');
   const [formData, setFormData] = useState({
-    name: '', contact: '', site: '', request: '', email: ''
+    name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false
   });
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,8 +69,12 @@ function PublicPage() {
   ];
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target as HTMLInputElement;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target as HTMLInputElement;
+    if (type === 'checkbox') {
+      setFormData(prev => ({ ...prev, [name]: checked }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -78,8 +82,28 @@ function PublicPage() {
     setIsSubmitting(true);
     setSubmitMsg('');
     try {
-      const body = { ...formData, category, source: 'website' };
-      const r = await fetch('/api/guest-enquiries', {
+      // Optional: create client account first if requested
+      let accountCreated = false;
+      if (formData.createAccount && formData.email && formData.password) {
+        const signup = await fetch(API + '/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: formData.email, password: formData.password, full_name: formData.name })
+        });
+        const s = await signup.json();
+        if (s.ok) {
+          accountCreated = true;
+        } else if (s.status === 409) {
+          accountCreated = true;
+        } else {
+          setSubmitMsg('Account signup failed: ' + (s.error || 'unknown error'));
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
+      const body = { ...formData, category, source: 'website', guestType: accountCreated ? 'registered' : 'guest' };
+      const r = await fetch('/api/guest_enquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
@@ -87,7 +111,7 @@ function PublicPage() {
       const d = await r.json();
       if (d.ok) {
         setSubmitMsg('Enquiry submitted — we will respond within 5 minutes.');
-        setFormData({ name: '', contact: '', site: '', request: '', email: '' });
+        setFormData({ name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false });
         setCategory('');
       } else {
         setSubmitMsg('Submission failed — please try again.');
@@ -105,8 +129,8 @@ function PublicPage() {
         <div className="routeHeader">
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
-          <div className="routeTitle">Request a Quote or Engineering Call-Out</div>
-          <div className="routeSubtitle">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</div>
+          <div className="routeTitle textOnDark">Request a Quote or Engineering Call-Out</div>
+          <div className="routeSubtitle textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</div>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
         </div>
 
@@ -125,28 +149,46 @@ function PublicPage() {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div>
-                <label className="glassLabel">Full name</label>
+                <label className="glassLabel textOnGlass">Full name</label>
                 <input className="glassInput" name="name" placeholder="Your full name" required onChange={handleChange} />
               </div>
               <div>
-                <label className="glassLabel">Email</label>
+                <label className="glassLabel textOnGlass">Email</label>
                 <input className="glassInput" type="email" name="email" placeholder="you@company.zm" required onChange={handleChange} />
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div>
-                <label className="glassLabel">Phone / WhatsApp</label>
+                <label className="glassLabel textOnGlass">Phone / WhatsApp</label>
                 <input className="glassInput" name="contact" placeholder="+260 9X XXX XXXX" required onChange={handleChange} />
               </div>
               <div>
-                <label className="glassLabel">Site / address</label>
+                <label className="glassLabel textOnGlass">Site / address</label>
                 <input className="glassInput" name="site" placeholder="Site or street address" required onChange={handleChange} />
               </div>
             </div>
             <div>
-              <label className="glassLabel">What do you need?</label>
+              <label className="glassLabel textOnGlass">What do you need?</label>
               <textarea className="glassInput" name="request" placeholder="Describe your refrigeration or AC requirement…" rows={3} required onChange={handleChange} />
             </div>
+            <div style={{ display: 'flex', alignItems: 'start', gap: 10, marginTop: 10 }}>
+              <input
+                type="checkbox"
+                id="createAccount"
+                checked={formData.createAccount}
+                onChange={handleChange}
+                style={{ accentColor: 'var(--siams-primary)', marginTop: 2 }}
+              />
+              <label htmlFor="createAccount" className="glassLabel textOnGlass" style={{ margin: 0, fontSize: 13, cursor: 'pointer' }}>
+                Create an account with this email <span style={{ fontWeight: 600, color: 'var(--siams-primary)' }}>+ password below</span>
+              </label>
+            </div>
+            {formData.createAccount && (
+              <div style={{ marginTop: 8 }}>
+                <label className="glassLabel textOnGlass">Set your password</label>
+                <input className="glassInput" type="password" name="password" placeholder="Choose a password" required onChange={handleChange} />
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
               <button type="submit" className="glassBtn glassBtnPrimary" disabled={isSubmitting} style={{ padding: '12px 28px', width: '100%' }}>
                 {isSubmitting ? 'Submitting…' : 'Submit Enquiry'}
@@ -173,7 +215,7 @@ function ClientsPage() {
   const [submitMsg, setSubmitMsg] = useState('');
 
   useEffect(() => {
-    fetch('/api/contract-companies')
+    fetch('/api/contract_companies')
       .then(r => r.json())
       .then(d => {
         if (d.ok && Array.isArray(d.data)) setCompanies(d.data);
@@ -194,8 +236,12 @@ function ClientsPage() {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target as HTMLInputElement;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target as HTMLInputElement;
+    if (type === 'checkbox') {
+      setFormData(prev => ({ ...prev, [name]: checked }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -220,11 +266,11 @@ function ClientsPage() {
       });
       const d = await r.json();
       if (d.ok) {
-        setWoNumber(wo);
-        setSubmitMsg('Work order ' + wo.split('-')[2] + ' filed — SIAMS RB has been notified.');
+        setWoNumber(d.wo_number || wo);
+        setSubmitMsg('Work order ' + (d.wo_number || wo).split('-')[2] + ' filed — SIAMS RB has been notified.');
         setFormData({ reporter: '', position: '', contact: '', equipment: '', fault: '' });
       } else {
-        setSubmitMsg('Report failed — please try again.');
+        setSubmitMsg('Report failed: ' + (d.error || 'please try again.'));
       }
     } catch {
       setSubmitMsg('Network error — please try again.');
@@ -262,14 +308,14 @@ function ClientsPage() {
           {selectedCompany && (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 16 }}>
               <div>
-                <label className="glassLabel">Company</label>
+                <label className="glassLabel textOnGlass">Company</label>
                 <select className="glassSelect" value={selectedCompany.name} onChange={handleCompanyChange}>
                   {companies.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
                 </select>
               </div>
               {branches.length > 0 && (
                 <div>
-                  <label className="glassLabel">Branch / site</label>
+                  <label className="glassLabel textOnGlass">Branch / site</label>
                   <select className="glassSelect" value={selectedBranch} onChange={handleBranchChange}>
                     {branches.map(b => <option key={b} value={b}>{b}</option>)}
                   </select>
@@ -277,24 +323,24 @@ function ClientsPage() {
               )}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                 <div>
-                  <label className="glassLabel">Reporter name</label>
+                  <label className="glassLabel textOnGlass">Reporter name</label>
                   <input className="glassInput" name="reporter" placeholder="Your full name" defaultValue={formData.reporter} onChange={handleChange} />
                 </div>
                 <div>
-                  <label className="glassLabel">Position</label>
+                  <label className="glassLabel textOnGlass">Position</label>
                   <input className="glassInput" name="position" placeholder="Your job title" defaultValue={formData.position} onChange={handleChange} />
                 </div>
               </div>
               <div>
-                <label className="glassLabel">Contact (phone / email)</label>
+                <label className="glassLabel textOnGlass">Contact (phone / email)</label>
                 <input className="glassInput" name="contact" placeholder="Phone or email" defaultValue={formData.contact} onChange={handleChange} />
               </div>
               <div>
-                <label className="glassLabel">Equipment / compartment</label>
+                <label className="glassLabel textOnGlass">Equipment / compartment</label>
                 <input className="glassInput" name="equipment" placeholder="e.g. Cold Room 2, Compressor A" defaultValue={formData.equipment} onChange={handleChange} />
               </div>
               <div>
-                <label className="glassLabel">Fault description</label>
+                <label className="glassLabel textOnGlass">Fault description</label>
                 <textarea className="glassInput" name="fault" placeholder="Describe the fault…" rows={3} defaultValue={formData.fault} onChange={handleChange} />
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
@@ -443,7 +489,7 @@ function StaffPage() {
           <div className="glass glassLg glassCardCompact">
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label className="glassLabel">Email</label>
+                <label className="glassLabel textOnGlass">Email</label>
                 <input className="glassInput" type="email" name="email" placeholder="you@siamsrb.zm" required autoComplete="email" />
               </div>
               <div>

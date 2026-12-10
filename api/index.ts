@@ -438,7 +438,32 @@ export default async function handler(req: any, res: any) {
         return;
       }
 
-      if (req.method === 'POST' && subPath === '/logout') {
+            if (req.method === 'POST' && subPath === '/signup') {
+        const body = req.body || {};
+        const { email, password, full_name } = body;
+        if (!email || !password) {
+          res.status(400).json({ error: 'Email and password required' });
+          return;
+        }
+        const [existing]: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [email]);
+        if (existing) {
+          res.status(409).json({ error: 'Account already exists for this email' });
+          return;
+        }
+        const passwordHash = hashPassword(password);
+        const [user]: any = await neonSql(
+          `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email, role, full_name`,
+          [email, passwordHash, full_name || null]
+        );
+        res.status(201).json({
+          ok: true,
+          user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
+          message: 'Account created successfully'
+        });
+        return;
+      }
+
+if (req.method === 'POST' && subPath === '/logout') {
         const authHeader = req.headers.authorization || '';
         const token = authHeader.replace('Bearer ', '');
         if (token) {
@@ -724,6 +749,32 @@ export default async function handler(req: any, res: any) {
         );
         const [row]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [id]);
         res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== CLIENT FAULT REPORT (public contract portal) ==========
+    if (path === '/api/client-fault-report' || path === '/api/client-fault-report/') {
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const { company, branch, reporter, position, contact, equipment, fault, woNumber } = body;
+        if (!reporter || !contact || !equipment || !fault) {
+          res.status(400).json({ error: 'Missing required fields' });
+          return;
+        }
+        const wonum = woNumber || 'WO-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+        const responseBy = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New','contract',$7,$8,$9) RETURNING *`,
+          [wonum, reporter || 'Contract Client', contact || '', branch || '', (equipment || '') + ' — ' + (fault || ''), 'Contract Portal', company || null, branch || null, responseBy]
+        );
+        await neonSql(
+          `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
+          [row.id, reporter || 'Contract Client', (equipment || '') + ' — ' + (fault || '')]
+        );
+        res.status(201).json({ ok: true, wo_number: wonum, data: row });
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });
