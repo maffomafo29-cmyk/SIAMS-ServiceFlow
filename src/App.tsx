@@ -32,6 +32,15 @@ const logs = [
 
 const SIAMS_LOGO = '/siams-logo.png';
 
+// Default sample contract companies used when /api/contract_companies
+// returns empty (before DATABASE_URL finishes syncing) — /clients
+// NEVER renders a blank glass card.
+const DEFAULT_COMPANIES = [
+  { name: 'Commercial Retail Cold-Chain', site: 'Lusaka Branch A', address: 'Manda Hill, Lusaka' },
+  { name: 'Commercial Retail Cold-Chain', site: 'Lusaka Branch B', address: 'Arcades, Lusaka' },
+  { name: 'Corporate Office Complex', site: 'Cairo Rd', address: 'Cairo Road, Lusaka' }
+];
+
 // ============================================================
 // COMPONENTS
 // ============================================================
@@ -114,7 +123,7 @@ function PublicPage() {
         setFormData({ name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false });
         setCategory('');
       } else {
-        setSubmitMsg('Submission failed — please try again.');
+        setSubmitMsg('Submission failed — ' + (d.error || 'please try again.'));
       }
     } catch {
       setSubmitMsg('Network error — please try again.');
@@ -124,13 +133,13 @@ function PublicPage() {
   };
 
   return (
-    <div className="routePage">
+    <div className="routePage siamsPageShell">
       <div className="routeContainer">
-        <div className="routeHeader">
+        <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
-          <div className="routeTitle textOnDark">Request a Quote or Engineering Call-Out</div>
-          <div className="routeSubtitle textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</div>
+          <h1 className="siamsHeroTitle textOnDark">Request a Quote or Engineering Call-Out</h1>
+          <h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
         </div>
 
@@ -207,6 +216,7 @@ function PublicPage() {
 // └─────────────────────────────────────────────────────────┘
 function ClientsPage() {
   const [companies, setCompanies] = useState<{ name: string; site: string; address: string }[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedCompany, setSelectedCompany] = useState<{ name: string; site: string; address: string } | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>('');
@@ -218,9 +228,18 @@ function ClientsPage() {
     fetch('/api/contract_companies')
       .then(r => r.json())
       .then(d => {
-        if (d.ok && Array.isArray(d.data)) setCompanies(d.data);
+        setLoading(false);
+        if (d.ok && Array.isArray(d.data) && d.data.length > 0) {
+          setCompanies(d.data);
+        } else {
+          // DATABASE_URL not yet synced or empty — show default sample cards
+          setCompanies(DEFAULT_COMPANIES);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        setLoading(false);
+        setCompanies(DEFAULT_COMPANIES);
+      });
   }, []);
 
   const handleCompanyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -277,26 +296,29 @@ function ClientsPage() {
     }
   };
 
+  // Always render cards (defaults if API empty) + fault form right inside
+  const displayCompanies = loading ? DEFAULT_COMPANIES : companies;
+
   return (
-    <div className="routePage routeContainerClients">
+    <div className="routePage siamsPageShell routeContainerClients">
       <div className="routeContainer routeContainerClients">
-        <div className="routeHeader">
+        <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">Contract Client Portal</div>
-          <div className="routeTitle">Report a Fault</div>
-          <div className="routeSubtitle">Commercial &amp; Banking Account Holders — Fault Reporting</div>
+          <h1 className="siamsHeroTitle textOnDark">Report a Fault</h1>
+          <h2 className="siamsHeroSub textOnDarkIce">Commercial &amp; Banking Account Holders — Fault Reporting</h2>
         </div>
 
         <div className="glass glassLg glassCard">
           <div className="companyGrid">
-            {companies.map(c => (
+            {displayCompanies.map(c => (
               <div
-                key={c.name}
+                key={c.name + '|' + c.site}
                 className="companyCard companyLogoSlot"
                 onClick={() => handleCompanyChange({ target: { value: c.name } } as React.ChangeEvent<HTMLSelectElement>)}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '70%', color: '#5a7490', fontSize: 11 }}>
-                  {selectedCompany?.name === c.name ? 'Selected' : c.name}
+                <div className="logoBadge">
+                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: 48, height: 48, objectFit: 'contain', display: 'block' }} />
                 </div>
                 <h3>{c.name}</h3>
                 <p>{c.address}</p>
@@ -355,6 +377,11 @@ function ClientsPage() {
               )}
               {submitMsg && !woNumber && <div style={{ marginTop: 12, fontSize: 13, color: '#c0392b', fontWeight: 600 }}>{submitMsg}</div>}
             </form>
+          )}
+          {!selectedCompany && !loading && (
+            <div style={{ marginTop: 16, padding: 16, background: 'rgba(45, 109, 170, 0.08)', border: '1px dashed rgba(45, 109, 170, 0.35)', borderRadius: 12, fontSize: 13, color: '#0f172a' }}>
+              Tap a company card above to select it, then complete the fault report.
+            </div>
           )}
         </div>
       </div>
@@ -469,21 +496,21 @@ function StaffPage() {
     default:
       tabContent = (
         <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#0b1726' }}>{tab}</h2>
-          <p style={{ color: '#5a7490', margin: 0 }}>{tab} module — SIAMS RB Staff Operations</p>
+          <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#0f172a' }}>{tab}</h2>
+          <p style={{ color: '#1e293b', margin: 0 }}>{tab} module — SIAMS RB Staff Operations</p>
         </div>
       );
   }
 
   if (!loggedIn) {
     return (
-      <div className="routePage routeContainerStaff">
+      <div className="routePage siamsPageShell routeContainerStaff">
         <div className="routeContainer routeContainerStaff">
-          <div className="routeHeader staffLoginHeader">
+          <div className="routeHeader staffLoginHeader siamsHero">
             <LogoLockup subtitle />
             <div className="routeEyebrow">SIAMS RB Internal Staff</div>
-            <div className="routeTitle">Staff Login</div>
-            <div className="routeSubtitle">Authorised staff access only</div>
+            <h1 className="siamsHeroTitle textOnDark">Staff Login</h1>
+            <h2 className="siamsHeroSub textOnDarkIce">Authorised staff access only</h2>
           </div>
 
           <div className="glass glassLg glassCardCompact">
@@ -493,7 +520,7 @@ function StaffPage() {
                 <input className="glassInput" type="email" name="email" placeholder="you@siamsrb.zm" required autoComplete="email" />
               </div>
               <div>
-                <label className="glassLabel">Password</label>
+                <label className="glassLabel textOnGlass">Password</label>
                 <input className="glassInput" type="password" name="password" placeholder="••••••••" required autoComplete="current-password" />
               </div>
               <button type="submit" className="glassBtn glassBtnPrimary" style={{ padding: '12px 28px', width: '100%', marginTop: 4 }}>
@@ -551,8 +578,8 @@ function StaffPage() {
       <main className="staffMain" style={{ padding: 32, overflowY: 'auto' }}>
         <header className="staffHeader" style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div>
-            <h1 style={{ margin: '0 0 4px', fontSize: 20, color: '#0b1726' }}>{tab}</h1>
-            <p style={{ color: '#5a7490', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
+            <h1 style={{ margin: '0 0 4px', fontSize: 20, color: '#0f172a' }}>{tab}</h1>
+            <p style={{ color: '#1e293b', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
           </div>
           <div className="staffActions" style={{ display: 'flex', gap: 10 }}>
             <button className="iconBtn" onClick={() => setModal(true)} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.55)', color: '#0b1726', border: '1px solid rgba(255,255,255,0.75)', cursor: 'pointer' }}>

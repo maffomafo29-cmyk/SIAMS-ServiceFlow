@@ -65,13 +65,18 @@ body {
    ============================================================ */
 .routePage {
   min-height: 100vh;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  box-sizing: border-box;
 }
 
 .routeContainer {
   max-width: 680px;
-  margin: 40px auto;
+  margin: 0 auto;
   padding: 0 16px;
   width: 100%;
   flex: 1;
@@ -110,7 +115,6 @@ body {
   box-shadow: 0 4px 16px rgba(45, 109, 170, 0.35);
 }
 
-
 /* Logo badge — luminous circular container on dark backgrounds */
 .logoBadge {
   background: rgba(255, 255, 255, 0.92);
@@ -129,6 +133,16 @@ body {
 /* Glass-card text — high-contrast dark slate/navy */
 .textOnGlass { color: #0f172a !important; }
 .textOnGlassMuted { color: #1e293b !important; }
+
+/* Hero title overrides — force crisp white on dark background */
+.siamsPageShell .siamsHero h1,
+.siamsHeroTitle {
+  color: #ffffff !important;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+}
+.siamsHeroSub {
+  color: #dbeafe !important;
+}
 
 .brandText {
   display: flex;
@@ -228,532 +242,144 @@ body {
   font: 400 15px 'IBM Plex Sans', Arial, sans-serif;
   color: var(--siams-text);
   outline: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
 }
 
-.glassSelect:focus {
-  border-color: var(--siams-primary);
-  background: rgba(255, 255, 255, 0.85);
-}
-
-.glassTextarea {
-  resize: vertical;
-}
-
-/* ============================================================
-   BUTTONS
-   ============================================================ */
 .glassBtn {
-  border: 0;
-  border-radius: 14px;
-  font: 600 15px 'IBM Plex Sans', Arial, sans-serif;
-  cursor: pointer;
-  transition: all 0.2s ease;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   justify-content: center;
+  border: none;
+  border-radius: 12px;
+  font: 500 14px 'IBM Plex Sans', Arial, sans-serif;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
 
 .glassBtnPrimary {
-  background: linear-gradient(135deg, var(--siams-primary) 0%, #1a4d7a 100%);
+  background: var(--siams-primary);
   color: #ffffff;
-  padding: 12px 24px;
 }
 
 .glassBtnPrimary:hover {
   filter: brightness(1.05);
-  box-shadow: 0 8px 24px rgba(45, 109, 170, 0.35);
 }
 
 .glassBtnOutline {
-  background: rgba(255, 255, 255, 0.60);
-  color: var(--siams-text);
+  background: rgba(255, 255, 255, 0.70);
+  color: #0f172a;
   border: 1px solid rgba(255, 255, 255, 0.85);
-  padding: 10px 20px;
 }
 
 .glassBtnOutline:hover {
-  background: rgba(255, 255, 255, 0.75);
-  border-color: var(--siams-primary);
-}
-
-.glassBtnDanger {
-  background: rgba(220, 50, 50, 0.12);
-  color: #c0392b;
-  border: 1px solid rgba(220, 50, 50, 0.30);
-}
-
-.glassBtnDanger:hover {
-  background: rgba(220, 50, 50, 0.25);
+  filter: brightness(1.05);
 }
 
 /* ============================================================
-   SERVICE CATEGORY CHIPS
+   CATEGORY CHIPS (Public page)
    ============================================================ */
 .categoryChips {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin: 16px 0 4px;
+  justify-content: center;
+  margin-bottom: 4px;
 }
 
 .categoryChip {
-  flex: 1 1 140px;
-  min-width: 120px;
+  padding: 8px 16px;
   background: rgba(255, 255, 255, 0.60);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.80);
   border-radius: 20px;
-  padding: 10px 14px;
   font: 500 13px 'IBM Plex Sans', Arial, sans-serif;
   color: var(--siams-text);
   cursor: pointer;
   transition: all 0.2s ease;
-  text-align: center;
 }
 
 .categoryChip:hover {
-  background: rgba(255, 255, 255, 0.80);
-  border-color: var(--siams-primary);
-  color: var(--siams-primary);
+  background: rgba(255, 255, 255, 0.75);
 }
 
 .categoryChip.active {
-  background: linear-gradient(135deg, var(--siams-primary) 0%, #1a4d7a 100%);
+  background: var(--siams-primary);
   color: #ffffff;
   border-color: var(--siams-primary);
 }
 
-/* ============================================================
-   GUARANTEE BADGE
-   ============================================================ */
 .guaranteeBadge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.90);
-  border-radius: 20px;
+  margin-top: 8px;
   padding: 6px 14px;
-  font: 600 12px 'IBM Plex Sans', Arial, sans-serif;
-  color: var(--siams-accent);
-  margin-top: 10px;
-}
-
-.guaranteeBadge span {
-  font-size: 14px;
+  background: rgba(30, 161, 85, 0.15);
+  border: 1px solid rgba(30, 161, 85, 0.35);
+  border-radius: 20px;
+  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
+  color: #1ea155;
 }
 
 /* ============================================================
-   COMPANY / BRANCH CARDS (clients)
+   COMPANY CARDS (Clients page)
    ============================================================ */
 .companyGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
-  margin: 20px 0;
-}
-
-.companyCard {
-  position: relative;
-  overflow: hidden;
-}
-
-.companyLogoSlot {
-  width: 100%;
-  height: 110px;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid var(--siams-glass-border);
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  margin-bottom: 14px;
-}
-
-.companyLogoSlot img {
-  max-width: 70%;
-  max-height: 70%;
-}
-
-.companyCard h3 {
-  font: 600 16px 'IBM Plex Sans', Arial, sans-serif;
-  color: var(--siams-text);
-  margin: 0 0 4px;
-}
-
-.companyCard p {
-  font-size: 12px;
-  color: var(--siams-muted);
-  margin: 0 0 12px;
-}
-
-.companyBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(30, 161, 85, 0.12);
-  border: 1px solid rgba(30, 161, 85, 0.35);
-  border-radius: 12px;
-  padding: 4px 10px;
-  font: 500 11px 'IBM Plex Sans', Arial, sans-serif;
-  color: var(--siams-accent);
-}
-
-/* ============================================================
-   STAFF LOGIN — vertical stack
-   ============================================================ */
-.staffLoginHeader {
-  text-align: center;
-  margin-bottom: 24px;
-}
-
-.staffLoginHeader .brandLockup {
-  justify-content: center;
-}
-
-.staffLoginHeader .brandText {
-  align-items: center;
-}
-
-.staffForm {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* ============================================================
-   DATA TABLE
-   ============================================================ */
-.dataTable {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-}
-
-.dataTable th {
-  text-align: left;
-  font: 600 12px 'IBM Plex Sans', Arial, sans-serif;
-  color: var(--siams-muted);
-  padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.60);
-}
-
-.dataTable td {
-  padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.40);
-  font-size: 14px;
-  color: var(--siams-text);
-}
-
-.dataTable tr:last-child td {
-  border-bottom: none;
-}
-
-.dataTable tr:hover td {
-  background: rgba(255, 255, 255, 0.30);
-}
-
-/* ============================================================
-   RESPONSIVE
-   ============================================================ */
-@media (max-width: 768px) {
-  .routeContainer {
-    margin: 24px auto;
-    padding: 0 12px;
-  }
-  .routeContainerClients {
-    margin: 24px auto;
-  }
-  .routeContainerStaff {
-    margin: 24px auto;
-  }
-  .glassCard {
-    padding: 24px;
-  }
-  .glassCardCompact {
-    padding: 20px;
-  }
-  .brandText b {
-    font-size: 18px;
-  }
-  .routeTitle {
-    font-size: 24px;
-  }
-}
-
-
-/* ============================================================
-   PHASE 1 — FRONT DOOR PORTAL (/) — contrast & glass
-   ============================================================ */
-.frontDoor {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.frontDoorBackdrop {
-  position: relative;
-  flex: 1;
-  padding: 32px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.frontDoorGlass {
-  max-width: 640px;
-  width: 100%;
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(24px) saturate(185%);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 26px;
-  box-shadow: 0 20px 50px rgba(8, 29, 50, 0.20);
-  padding: 32px;
-}
-
-.frontDoorHeader {
-  display: flex;
-  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
 
-.frontDoorLogo {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-}
-
-.frontDoorTitle {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.frontDoorTitle span {
-  font: 700 11px 'IBM Plex Sans', Arial, sans-serif;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--siams-primary);
-}
-
-.frontDoorTitle h1 {
-  font: 700 28px 'IBM Plex Sans', Arial, sans-serif;
-  color: #0f172a;
-  margin: 0;
-}
-
-.frontDoorTitle p {
-  font-size: 13px;
-  color: #1e293b;
-  margin: 2px 0 0;
-}
-
-.frontDoorLogin {
-  margin-left: auto;
-  background: none;
-  border: 0;
-  color: var(--siams-primary);
-  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
-  cursor: pointer;
-  padding: 4px 10px;
-  border-radius: 8px;
-}
-
-.frontDoorLogin:hover {
-  background: rgba(45, 109, 170, 0.10);
-}
-
-/* Front door cards — welcome step */
-.frontDoorCards {
-  display: flex;
-  gap: 12px;
-  margin: 24px 0;
-}
-
-.frontDoorCard {
-  flex: 1;
-  min-height: 120px;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.80);
-  border-radius: 18px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.frontDoorCard:hover {
-  background: rgba(255, 255, 255, 0.75);
-  border-color: var(--siams-primary);
-  transform: translateY(-2px);
-}
-
-.cardIcon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgba(45, 109, 170, 0.15);
-  display: grid;
-  place-items: center;
-  color: var(--siams-primary);
-}
-
-.frontDoorCard h3 {
-  font: 600 15px 'IBM Plex Sans', Arial, sans-serif;
-  color: #0f172a;
-  margin: 0;
-}
-
-.frontDoorCard p {
-  font-size: 12px;
-  color: #1e293b;
-  margin: 0;
-  line-height: 1.4;
-}
-
-.cardArrow {
-  margin-top: auto;
-  font: 600 12px 'IBM Plex Sans', Arial, sans-serif;
-  color: var(--siams-primary);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* Front door flow — guest/contract/reporter steps */
-.frontDoorFlow {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.backBtn {
-  align-self: flex-start;
-  background: none;
-  border: 0;
-  color: var(--siams-primary);
-  font: 600 13px 'IBM Plex Sans', Arial, sans-serif;
-  cursor: pointer;
-  padding: 6px 10px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.flowStep {
-  font: 600 10px 'IBM Plex Sans', Arial, sans-serif;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--siams-teal);
-}
-
-.frontDoorFlow h2 {
-  font: 700 24px 'IBM Plex Sans', Arial, sans-serif;
-  color: #0f172a;
-  margin: 0 0 4px;
-}
-
-.frontDoorFlow p {
-  font-size: 13px;
-  color: #1e293b;
-  margin: 0 0 16px;
-}
-
-.submitNote {
-  font-size: 12px;
-  color: #1e293b;
-  margin-top: 4px;
-}
-
-.errorMsg {
-  font-size: 12px;
-  color: #c0392b;
-  font-weight: 600;
-  margin: 8px 0;
-}
-
-.submitBtn {
-  width: 100%;
-  padding: 12px 20px;
-  background: linear-gradient(135deg, var(--siams-primary) 0%, #1a4d7a 100%);
-  color: #ffffff;
-  border: 0;
-  border-radius: 14px;
-  font: 600 15px 'IBM Plex Sans', Arial, sans-serif;
-  cursor: pointer;
-  margin-top: 8px;
-}
-
-.submitBtn:hover:not(:disabled) {
-  filter: brightness(1.05);
-  box-shadow: 0 8px 24px rgba(45, 109, 170, 0.35);
-}
-
-.submitBtn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.outlineBtn {
-  width: 100%;
-  padding: 10px 20px;
-  background: rgba(255, 255, 255, 0.60);
-  color: #0f172a;
+.companyCard {
+  background: rgba(255, 255, 255, 0.70);
   border: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 14px;
-  font: 600 14px 'IBM Plex Sans', Arial, sans-serif;
-  cursor: pointer;
-  margin-top: 8px;
-}
-
-.outlineBtn:hover {
-  background: rgba(255, 255, 255, 0.75);
-  border-color: var(--siams-primary);
-}
-
-/* Company / branch selection cards */
-.companyList {
-  display: grid;
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  margin-top: 16px;
-}
-
-.companyCard, .branchCard {
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.80);
-  border-radius: 14px;
-  padding: 14px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
-.companyCard:hover, .branchCard:hover {
-  background: rgba(255, 255, 255, 0.75);
+.companyCard:hover {
   border-color: var(--siams-primary);
+  box-shadow: 0 8px 24px rgba(45, 109, 170, 0.15);
 }
 
-.companyCard img, .branchCard img {
-  max-width: 100%;
-  border-radius: 8px;
-}
-
-/* Login card */
-.loginCard {
-  text-align: center;
-  padding: 32px 24px;
-}
-
-.loginCard h2 {
-  font: 700 20px 'IBM Plex Sans', Arial, sans-serif;
+.companyCard h3 {
+  margin: 0;
+  font: 600 16px 'IBM Plex Sans', Arial, sans-serif;
   color: #0f172a;
-  margin: 0 0 4px;
+}
+
+.companyCard p {
+  margin: 0;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.companyBadge {
+  font: 600 10px 'IBM Plex Sans', Arial, sans-serif;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: rgba(45, 109, 170, 0.12);
+  color: var(--siams-primary);
+  width: fit-content;
+}
+
+.companyLogoSlot {
+  text-align: center;
+}
+
+.companyLogoSlot img.logoBadge {
+  margin-bottom: 12px;
+}
+
+/* ============================================================
+   STAFF LOGIN PAGE
+   ============================================================ */
+.staffLoginHeader {
+  text-align: center;
 }
 
 .loginCard p {
