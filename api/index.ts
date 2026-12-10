@@ -312,16 +312,16 @@ async function generateWONumber(): Promise<string> {
 
 async function seedContractClients() {
   // Pre-seed contracted client companies & branches (idempotent)
-  const shoprite: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Shoprite' LIMIT 1`);
+  const shoprite: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Zambia Retail Cold-Chain (Sample)' LIMIT 1`);
   let shopriteId = shoprite.length > 0 ? shoprite[0].id : null;
   if (!shopriteId) {
-    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Shoprite', 'Lusaka', 'Shoprite Zambia') RETURNING id`);
+    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Zambia Retail Cold-Chain (Sample)', 'Lusaka', 'Manda Hill, Lusaka') RETURNING id`);
     shopriteId = row.id;
   }
-  const absa: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Absa' LIMIT 1`);
+  const absa: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Lusaka Commercial Complex (Sample)' LIMIT 1`);
   let absaId = absa.length > 0 ? absa[0].id : null;
   if (!absaId) {
-    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Absa', 'Lusaka', 'Absa Bank Zambia') RETURNING id`);
+    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Lusaka Commercial Complex (Sample)', 'Lusaka', 'Cairo Road, Lusaka') RETURNING id`);
     absaId = row.id;
   }
   const branchSeeds = [
