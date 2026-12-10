@@ -1,7 +1,7 @@
 {
   "name": "SIAMS ServiceFlow",
   "short_name": "SIAMS",
-  "description": "SIAMS RB Engineering & Refrigeration operations dashboard",
+  "description": "SIAMS RB Engineering & Refrigeration service flow",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -9,9 +9,9 @@
   "theme_color": "#081d32",
   "icons": [
     {
-      "src": "/siams-logo.jpg",
+      "src": "/siams-logo.svg",
       "sizes": "any",
-      "type": "image/png",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]
