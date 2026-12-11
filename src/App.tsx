@@ -138,7 +138,7 @@ function PublicPage() {
     <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
-        <div className="routeHeader siamsHero">
+        <div className="routeHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "720px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
           <h1 className="siamsHeroTitle textOnDark">Request a Quote or Engineering Call-Out</h1>
@@ -311,7 +311,7 @@ function ClientsPage() {
     <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto", alignSelf: "center" }}>
-        <div className="routeHeader siamsHero">
+        <div className="routeHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "960px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
           <LogoLockup subtitle />
           <div className="routeEyebrow">Contract Client Portal</div>
           <h1 className="siamsHeroTitle textOnDark">Report a Fault</h1>
@@ -535,7 +535,7 @@ function StaffPage() {
       <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="liquidWallpaper" aria-hidden="true" />
         <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto", alignSelf: "center" }}>
-          <div className="routeHeader staffLoginHeader siamsHero">
+          <div className="routeHeader staffLoginHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "460px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
             <LogoLockup subtitle />
             <div className="routeEyebrow">SIAMS RB Internal Staff</div>
             <h1 className="siamsHeroTitle textOnDark">Staff Login</h1>

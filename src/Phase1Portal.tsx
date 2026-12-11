@@ -243,7 +243,7 @@ export function FrontDoorPortal({
         <>
           <div className="frontDoorBackdrop">
             <div className="frontDoorGlass">
-              <div className="frontDoorHeader">
+              <div className="frontDoorHeader liquidHeroCard" style={{ width: '100%', maxWidth: '720px', margin: '0 auto 22px', padding: '28px 32px', borderRadius: '28px' }}>
                 <img className="frontDoorLogo" src={SIAMS_LOGO} alt="SIAMS RB Engineering & Refrigeration" />
                 <div className="frontDoorTitle">
                   <span>SIAMS RB ENGINEERING & REFRIGERATION</span>
