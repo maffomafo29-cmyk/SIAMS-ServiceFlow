@@ -141,8 +141,7 @@ function PublicPage() {
         <div className="routeHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "720px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
-          <h1 className="siamsHeroTitle textOnDark">Request a Quote or Engineering Call-Out</h1>
-          <h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2>
+          <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark">Request a Quote or Engineering Call-Out</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2></div>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
         </div>
 
@@ -314,8 +313,7 @@ function ClientsPage() {
         <div className="routeHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "960px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
           <LogoLockup subtitle />
           <div className="routeEyebrow">Contract Client Portal</div>
-          <h1 className="siamsHeroTitle textOnDark">Report a Fault</h1>
-          <h2 className="siamsHeroSub textOnDarkIce">Commercial &amp; Banking Account Holders — Fault Reporting</h2>
+          <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark">Report a Fault</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial &amp; Banking Account Holders — Fault Reporting</h2></div>
         </div>
 
         <div className="glass glassLg glassCard">
@@ -538,8 +536,7 @@ function StaffPage() {
           <div className="routeHeader staffLoginHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "460px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
             <LogoLockup subtitle />
             <div className="routeEyebrow">SIAMS RB Internal Staff</div>
-            <h1 className="siamsHeroTitle textOnDark">Staff Login</h1>
-            <h2 className="siamsHeroSub textOnDarkIce">Authorised staff access only</h2>
+            <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark">Staff Login</h1><h2 className="siamsHeroSub textOnDarkIce">Authorised staff access only</h2></div>
           </div>
 
           <div className="glass glassLg glassCardCompact">
