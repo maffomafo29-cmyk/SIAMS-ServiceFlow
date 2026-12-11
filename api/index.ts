@@ -10,46 +10,65 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
 // Parse Neon connection string for HTTP API
 let neonApiUrl = '';
 let neonApiKey = '';
+let neonHost = '';
+let neonDbName = '';
 if (DATABASE_URL) {
-  // postgresql://user:password@host:port/database?options
-  const match = DATABASE_URL.match(/postgresql:\/\/([^:]+):([^@]+)@([^:/]+):(\d+)\/([^?]+)/);
-  if (match) {
-    const [, user, password, host, port, database] = match;
-    neonApiUrl = `https://${host}/sql`;
+  try {
+    const u = new URL(DATABASE_URL);
+    neonHost = u.hostname;
+    neonDbName = decodeURIComponent(u.pathname.replace(/^\//, ''));
+    const user = decodeURIComponent(u.username);
+    const password = decodeURIComponent(u.password);
+    neonApiUrl = `https://${neonHost}/sql`;
     neonApiKey = Buffer.from(`${user}:${password}`).toString('base64');
+  } catch {
+    const match = DATABASE_URL.match(/postgres(?:ql)?:\/\/([^:]+):([^@]+)@([^:/]+)(?::(\d+))?\/([^?]+)/);
+    if (match) {
+      const [, user, password, host] = match;
+      neonHost = host;
+      neonApiUrl = `https://${host}/sql`;
+      neonApiKey = Buffer.from(`${user}:${password}`).toString('base64');
+    }
   }
 }
 
 async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
-  if (!neonApiUrl || !neonApiKey) return [];
-  try {
-    const headers = {
-        'Authorization': `Basic ${neonApiKey}`,
-        'Content-Type': 'application/json',
-        'Neon-Connection-String': DATABASE_URL || '',
-      };
-    let res = await fetch(neonApiUrl, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ query: sqlText, params }),
-    });
-    if (!res.ok) {
-      res = await fetch(neonApiUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ sql: sqlText, params }),
-      });
-    }
-    if (!res.ok) { console.error('neonSql HTTP', res.status); return []; }
-    const data = await res.json();
-    // ALWAYS return a plain JavaScript Array - never throws "(intermediate value) is not iterable"
-    if (Array.isArray(data)) return data;
-    if (data && Array.isArray(data.rows)) return data.rows;
-    if (data && Array.isArray(data.results)) return data.results;
-    return [];
-  } catch (err: any) {
-    return [];
+  if (!neonApiUrl || !neonHost) return [];
+  const attempts: Array<{ url: string; body: any; headers: any }> = [];
+  const nonPooledHost = neonHost.replace(/-pooler(?=\.)/, '');
+  const hosts = nonPooledHost !== neonHost ? [neonHost, nonPooledHost] : [neonHost];
+  for (const h of hosts) {
+    attempts.push({ url: `https://${h}/sql`, body: { query: sqlText, params }, headers: { 'Neon-Connection-String': DATABASE_URL || '' } });
+    attempts.push({ url: `https://${h}/sql`, body: { query: sqlText, params }, headers: { 'Authorization': `Basic ${neonApiKey}`, 'Neon-Connection-String': DATABASE_URL || '' } });
+    attempts.push({ url: `https://${h}/sql`, body: { sql: sqlText, params }, headers: { 'Neon-Connection-String': DATABASE_URL || '' } });
   }
+  attempts.push({ url: `https://${neonHost}/v1/sql/${neonDbName}`, body: { sql: sqlText, params }, headers: { 'Authorization': `Basic ${neonApiKey}` } });
+  for (const a of attempts) {
+    try {
+      const res = await fetch(a.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...a.headers }, body: JSON.stringify(a.body) });
+      if (!res.ok) { console.error('neonSql HTTP', res.status, a.url.replace(/^https:\/\/[^/]+/, ''), Object.keys(a.body)[0]); continue; }
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.rows)) return data.rows;
+      if (data && Array.isArray(data.results)) return data.results;
+      return [];
+    } catch (err: any) {
+      console.error('neonSql fetch error', String(err && err.message || err).slice(0, 120));
+      continue;
+    }
+  }
+  return [];
+}
+
+// TEMP diagnostic (no secrets): reports which Neon HTTP variant works for this deployment's DATABASE_URL
+async function diagDb(): Promise<any> {
+  const out: any = { hasDatabaseUrl: !!DATABASE_URL, neonHost, neonDbName, attempts: [] };
+  try { out.scheme = new URL(DATABASE_URL).protocol; } catch { out.scheme = null; }
+  const rows: any[] = await neonSql(`SELECT 1 as ok`);
+  out.select1Works = Array.isArray(rows) && rows.length > 0;
+  const users: any[] = await neonSql(`SELECT count(*)::int as n FROM sf_users`);
+  out.sfUsersCount = Array.isArray(users) && users[0] ? users[0].n : null;
+  return out;
 }
 
 async function runMigrations() {
@@ -422,6 +441,8 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    if (path === '/api/diag-db') { res.status(200).json(await diagDb()); return; }
+
     // ========== AUTH ROUTES ==========
     if (path.startsWith('/api/auth')) {
       const subPath = path.replace('/api/auth', '');
