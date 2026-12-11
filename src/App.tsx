@@ -135,7 +135,8 @@ function PublicPage() {
   };
 
   return (
-    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+    <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
@@ -191,7 +192,7 @@ function PublicPage() {
                 style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#2d6daa', marginTop: 2 }}
               />
               <label onClick={() => setCreateAccount(v => !v)} className="glassLabel textOnGlass" style={{ margin: 0, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                Create an account with this email <span style={{ fontWeight: 600, color: 'var(--siams-primary)' }}>+ password below</span>
+                Create an account with this email <span style={{ fontWeight: 600, color: '#7dd3fc' }}>+ password below</span>
               </label>
             </div>
             {createAccount && (
@@ -199,7 +200,7 @@ function PublicPage() {
                 <label className="glassLabel textOnGlass">Set your password</label>
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input className="glassInput" type={showSignupPassword ? 'text' : 'password'} name="password" placeholder="Choose a password" required onChange={handleChange} style={{ paddingRight: 34 }} />
-                  <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                  <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>
                     {showSignupPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
@@ -210,7 +211,7 @@ function PublicPage() {
                 {isSubmitting ? 'Submitting…' : 'Submit Enquiry'}
               </button>
             </div>
-            {submitMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#1ea155', fontWeight: 600 }}>{submitMsg}</div>}
+            {submitMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#4ade80', fontWeight: 600 }}>{submitMsg}</div>}
           </form>
         </div>
       </div>
@@ -307,7 +308,8 @@ function ClientsPage() {
   const displayCompanies = loading ? DEFAULT_COMPANIES : companies;
 
   return (
-    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+    <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
@@ -378,15 +380,15 @@ function ClientsPage() {
                 </button>
               </div>
               {woNumber && (
-                <div style={{ marginTop: 12, padding: 12, background: 'rgba(30, 161, 85, 0.12)', border: '1px solid rgba(30, 161, 85, 0.35)', borderRadius: 12, fontSize: 13, color: '#1ea155', fontWeight: 600 }}>
+                <div style={{ marginTop: 12, padding: 12, background: 'rgba(30, 161, 85, 0.12)', border: '1px solid rgba(30, 161, 85, 0.35)', borderRadius: 12, fontSize: 13, color: '#4ade80', fontWeight: 600 }}>
                   Work order <b>{woNumber}</b> filed — SIAMS RB has been notified.
                 </div>
               )}
-              {submitMsg && !woNumber && <div style={{ marginTop: 12, fontSize: 13, color: '#c0392b', fontWeight: 600 }}>{submitMsg}</div>}
+              {submitMsg && !woNumber && <div style={{ marginTop: 12, fontSize: 13, color: '#fca5a5', fontWeight: 600 }}>{submitMsg}</div>}
             </form>
           )}
           {!selectedCompany && !loading && (
-            <div style={{ marginTop: 16, padding: 16, background: 'rgba(45, 109, 170, 0.08)', border: '1px dashed rgba(45, 109, 170, 0.35)', borderRadius: 12, fontSize: 13, color: '#0f172a' }}>
+            <div style={{ marginTop: 16, padding: 16, background: 'rgba(45, 109, 170, 0.08)', border: '1px dashed rgba(45, 109, 170, 0.35)', borderRadius: 12, fontSize: 13, color: '#e2e8f0' }}>
               Tap a company card above to select it, then complete the fault report.
             </div>
           )}
@@ -530,7 +532,8 @@ function StaffPage() {
 
   if (!loggedIn) {
     return (
-      <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="liquidWallpaper" aria-hidden="true" />
         <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto", alignSelf: "center" }}>
           <div className="routeHeader staffLoginHeader siamsHero">
             <LogoLockup subtitle />
@@ -549,13 +552,13 @@ function StaffPage() {
                 <label className="glassLabel textOnGlass">Password</label>
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input className="glassInput" type={showStaffPassword ? 'text' : 'password'} name="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="••••••••" required autoComplete="current-password" style={{ paddingRight: 34 }} />
-                  <button type="button" onClick={() => setShowStaffPassword(!showStaffPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                  <button type="button" onClick={() => setShowStaffPassword(!showStaffPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>
                     {showStaffPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
               {loginError && (
-                <div role="alert" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.35)', color: '#7f1d1d', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>
+                <div role="alert" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.35)', color: '#fecaca', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>
                   {loginError}
                 </div>
               )}

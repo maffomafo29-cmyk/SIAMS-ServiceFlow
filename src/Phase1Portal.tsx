@@ -208,7 +208,8 @@ export function FrontDoorPortal({
   };
 
   return (
-    <section className="frontDoor" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', padding: '32px 20px 64px', boxSizing: 'border-box' }}>
+    <section className="frontDoor siamsPageShell" style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', padding: '36px 20px 64px', boxSizing: 'border-box' }}>
+      <div className="liquidWallpaper" aria-hidden="true" />
       {showLogin && (
         <div className="frontDoorLoginWrap">
           <button className="backToPortal" onClick={() => setShowLogin(false)}>
@@ -225,7 +226,7 @@ export function FrontDoorPortal({
               <label>Password
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input type={showLoginPassword ? 'text' : 'password'} value={loginPass} onChange={(e) => setLoginPass(e.target.value)} placeholder="Enter your password" style={{ paddingRight: 34 }} />
-                  <button type="button" onClick={() => setShowLoginPassword(!showLoginPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                  <button type="button" onClick={() => setShowLoginPassword(!showLoginPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>
                     {showLoginPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
@@ -294,16 +295,16 @@ export function FrontDoorPortal({
                     </label>
                     <p className="submitNote">Submitting creates a Work Order and triggers a 5-minute staff response timer.</p>
                     {submitMsg && <p className="errorMsg">{submitMsg}</p>}
-                    <label className="accountCheckbox" onClick={() => setWantAccount(v => !v)} style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#0f172a' }}>
+                    <label className="accountCheckbox" onClick={() => setWantAccount(v => !v)} style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#ffffff' }}>
                       <input type="checkbox" checked={wantAccount} onChange={(e) => setWantAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#2d6daa' }} />
                       Create an account with this email
                     </label>
                     {wantAccount && (
                       <div style={{ margin: '12px 0' }}>
-                        <label style={{ display: 'block', marginBottom: 6, color: '#0f172a', fontWeight: 600, fontSize: 14 }}>Create Password</label>
+                        <label style={{ display: 'block', marginBottom: 6, color: '#ffffff', fontWeight: 600, fontSize: 14 }}>Create Password</label>
                         <div style={{ position: 'relative', width: '100%' }}>
                           <input type={showAccountPassword ? 'text' : 'password'} value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} placeholder="Choose a password" className="glassInput" style={{ paddingRight: 34 }} />
-                          <button type="button" onClick={() => setShowAccountPassword(!showAccountPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                          <button type="button" onClick={() => setShowAccountPassword(!showAccountPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>
                             {showAccountPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                           </button>
                         </div>
