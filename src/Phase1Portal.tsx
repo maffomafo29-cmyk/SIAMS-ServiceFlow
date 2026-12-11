@@ -286,8 +286,8 @@ export function FrontDoorPortal({
                     </label>
                     <p className="submitNote">Submitting creates a Work Order and triggers a 5-minute staff response timer.</p>
                     {submitMsg && <p className="errorMsg">{submitMsg}</p>}
-                    <label className="accountCheckbox" style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#0f172a' }}>
-                      <input type="checkbox" checked={wantAccount} onChange={(e) => setWantAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer' }} />
+                    <label className="accountCheckbox" onClick={() => setWantAccount(v => !v)} style={{ cursor: 'pointer', position: 'relative', zIndex: 5, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0', color: '#0f172a' }}>
+                      <input type="checkbox" checked={wantAccount} onChange={(e) => setWantAccount(e.target.checked)} style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#2d6daa' }} />
                       Create an account with this email
                     </label>
                     {wantAccount && (

@@ -67,6 +67,7 @@ function PublicPage() {
   const [formData, setFormData] = useState({
     name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false
   });
+  const [createAccount, setCreateAccount] = useState(false);
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -120,7 +121,7 @@ function PublicPage() {
       const d = await r.json();
       if (d.ok) {
         setSubmitMsg('Enquiry submitted — we will respond within 5 minutes.');
-        setFormData({ name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false });
+        setFormData({ name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false }); setCreateAccount(false);
         setCategory('');
       } else {
         setSubmitMsg('Submission failed — ' + (d.error || 'please try again.'));
@@ -133,8 +134,8 @@ function PublicPage() {
   };
 
   return (
-    <div className="routePage siamsPageShell">
-      <div className="routeContainer">
+    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
+      <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
@@ -184,15 +185,15 @@ function PublicPage() {
               <input
                 type="checkbox"
                 id="createAccount"
-                checked={formData.createAccount}
-                onChange={handleChange}
-                style={{ accentColor: 'var(--siams-primary)', marginTop: 2 }}
+                checked={createAccount}
+                onChange={e => setCreateAccount(e.target.checked)}
+                style={{ width: 18, height: 18, cursor: 'pointer', accentColor: '#2d6daa', marginTop: 2 }}
               />
-              <label htmlFor="createAccount" className="glassLabel textOnGlass" style={{ margin: 0, fontSize: 13, cursor: 'pointer' }}>
+              <label onClick={() => setCreateAccount(v => !v)} className="glassLabel textOnGlass" style={{ margin: 0, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 Create an account with this email <span style={{ fontWeight: 600, color: 'var(--siams-primary)' }}>+ password below</span>
               </label>
             </div>
-            {formData.createAccount && (
+            {createAccount && (
               <div style={{ marginTop: 8 }}>
                 <label className="glassLabel textOnGlass">Set your password</label>
                 <input className="glassInput" type="password" name="password" placeholder="Choose a password" required onChange={handleChange} />
@@ -300,8 +301,8 @@ function ClientsPage() {
   const displayCompanies = loading ? DEFAULT_COMPANIES : companies;
 
   return (
-    <div className="routePage siamsPageShell routeContainerClients">
-      <div className="routeContainer routeContainerClients">
+    <div className="routePage siamsPageShell routeContainerClients" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
+      <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">Contract Client Portal</div>
@@ -317,8 +318,8 @@ function ClientsPage() {
                 className="companyCard companyLogoSlot"
                 onClick={() => handleCompanyChange({ target: { value: c.name } } as React.ChangeEvent<HTMLSelectElement>)}
               >
-                <div className="logoBadge">
-                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: 48, height: 48, objectFit: 'contain', display: 'block' }} />
+                <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', padding: 6 }}>
+                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
                 </div>
                 <h3>{c.name}</h3>
                 <p>{c.address}</p>
@@ -504,8 +505,8 @@ function StaffPage() {
 
   if (!loggedIn) {
     return (
-      <div className="routePage siamsPageShell routeContainerStaff">
-        <div className="routeContainer routeContainerStaff">
+      <div className="routePage siamsPageShell routeContainerStaff" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
+        <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto" }}>
           <div className="routeHeader staffLoginHeader siamsHero">
             <LogoLockup subtitle />
             <div className="routeEyebrow">SIAMS RB Internal Staff</div>
