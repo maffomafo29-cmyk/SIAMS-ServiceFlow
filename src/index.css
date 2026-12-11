@@ -893,3 +893,106 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 18px rgba(30, 161, 85, 0.35);
   color: #6ee7b7;
 }
+
+/* ============================================================
+   STAFF WORKSPACE INTERIOR — diffused wallpaper + dark Liquid Glass
+   (scoped .staffShell only; /, /clients, /staff-login unchanged)
+   ============================================================ */
+.staffShell { background: #050912; }
+.staffWallpaper {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: url('/siams-logo.png') center center / cover no-repeat;
+  filter: blur(44px) saturate(1.45);
+  opacity: 0.45;
+  transform: scale(1.15);
+}
+.staffShell > *:not(.staffWallpaper) { position: relative; z-index: 1; }
+.staffShell .staffSidebar {
+  background: rgba(10, 16, 30, 0.65) !important;
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border-right: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff;
+}
+.staffShell .staffMarkCircle { padding: 0 !important; overflow: hidden !important; }
+
+/* every card/table panel inside the workspace: dark smoked glass, zero white slabs */
+.staffShell .glass,
+.staffShell .glassCard,
+.staffShell .glassCardCompact {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.10) 0%, rgba(8, 14, 26, 0.56) 100%) !important;
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+  color: #ffffff;
+}
+.staffShell h1, .staffShell h2, .staffShell h3, .staffShell h4,
+.staffShell td, .staffShell label { color: #ffffff; }
+.staffShell p, .staffShell small, .staffShell th { color: #dbeafe; }
+.staffShell .glassInput, .staffShell .glassSelect,
+.staffShell input, .staffShell select, .staffShell textarea {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-radius: 12px;
+}
+.staffShell input::placeholder, .staffShell textarea::placeholder { color: rgba(255, 255, 255, 0.55); }
+
+/* KPI grid: 4-column horizontal glass stat cards */
+.staffShell .statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+.staffShell .statCard {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: 20px 22px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12) 0%, rgba(8, 14, 26, 0.60) 100%);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.staffShell .statIcon {
+  display: flex !important; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 12px;
+  background: rgba(45, 109, 170, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+.staffShell .statLabel {
+  font: 600 11px 'IBM Plex Sans', Arial, sans-serif;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #dbeafe;
+}
+.staffShell .statValue {
+  font: 800 34px/1.1 'IBM Plex Sans', Arial, sans-serif; color: #ffffff;
+}
+.staffShell .statNote {
+  display: inline-flex; align-items: center;
+  font: 600 11px 'IBM Plex Sans', Arial, sans-serif; color: #7dd3fc;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 999px; padding: 3px 10px;
+}
+
+/* live data tables on dark glass */
+.staffShell .dataTable { width: 100%; border-collapse: collapse; }
+.staffShell .dataTable th {
+  text-align: left; font: 600 11px 'IBM Plex Sans', Arial, sans-serif;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+.staffShell .dataTable td {
+  font-size: 13px; padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  vertical-align: middle;
+}
+.staffShell .dataTable tr:last-child td { border-bottom: none; }
+.staffShell .glassBtnOutline {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+}

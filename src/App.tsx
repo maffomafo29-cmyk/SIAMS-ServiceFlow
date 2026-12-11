@@ -1,34 +1,11 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed } from 'lucide-react';
-import { loginAuth, API } from './api';
+import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
+import { loginAuth, API, apiGet } from './api';
 
 // ============================================================
 // TYPES
 // ============================================================
-type Quote = { id: string; customer: string; job: string; value: number; sent: string; next: string; status: 'Awaiting response' | 'Follow-up due' | 'Accepted' };
-type Service = { id: string; customer: string; equipment: string; site: string; due: string; status: 'Due soon' | 'Scheduled' | 'Active' };
 type NavItem = { name: string; icon: React.ReactNode };
-
-const quotes: Quote[] = [
-  { id: 'Q-1048', customer: 'Kafue Foods Ltd', job: 'Cold room compressor replacement', value: 18400, sent: '18 Sep', next: 'Today', status: 'Follow-up due' },
-  { id: 'Q-1047', customer: 'Manda Hill Offices', job: '6 x split AC preventive service', value: 7200, sent: '20 Sep', next: '25 Sep', status: 'Awaiting response' },
-  { id: 'Q-1046', customer: 'Blue Ridge Lodge', job: 'Refrigeration repair', value: 4950, sent: '17 Sep', next: '—', status: 'Accepted' },
-  { id: 'Q-1045', customer: 'Prime Logistics', job: 'Warehouse ventilation assessment', value: 12600, sent: '16 Sep', next: 'Today', status: 'Follow-up due' }
-];
-
-const services: Service[] = [
-  { id: 'SV-218', customer: 'ABC Mining Services', equipment: '4 x 24,000 BTU Split AC', site: 'Lusaka', due: '25 Sep 2026', status: 'Due soon' },
-  { id: 'SV-219', customer: 'FreshMart Zambia', equipment: 'Cold room system', site: 'Lusaka', due: '27 Sep 2026', status: 'Scheduled' },
-  { id: 'SV-220', customer: 'Greenfield School', equipment: '8 x Split AC units', site: 'Chongwe', due: '30 Sep 2026', status: 'Due soon' },
-  { id: 'SV-221', customer: 'Delta Offices', equipment: 'VRF HVAC system', site: 'Lusaka', due: '05 Oct 2026', status: 'Active' }
-];
-
-const logs = [
-  ['Today, 09:15', 'Quotation follow-up queued', 'Kafue Foods Ltd', 'Waiting for messaging connection'],
-  ['Today, 08:00', 'Maintenance reminder prepared', 'ABC Mining Services', '7-day service reminder'],
-  ['22 Sep, 16:42', 'Quotation marked accepted', 'Blue Ridge Lodge', 'Follow-up stopped automatically'],
-  ['22 Sep, 14:05', 'Next service scheduled', 'Delta Offices', 'Maintenance cycle created']
-];
 
 const SIAMS_LOGO = '/siams-logo.png';
 
@@ -409,6 +386,32 @@ function StaffPage() {
   const [tab, setTab] = useState('Dashboard');
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [modal, setModal] = useState(false);
+  const [live, setLive] = useState<any>({ guest: [], enquiries: [], quotes: [], invoices: [], catalog: [], companies: [], customers: [], equipment: [] });
+  const [liveLoading, setLiveLoading] = useState(false);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    let cancelled = false;
+    (async () => {
+      setLiveLoading(true);
+      const paths: Array<[string, string]> = [
+        ['guest', '/api/guest_enquiries'], ['enquiries', '/api/enquiries'],
+        ['quotes', '/api/quotes'], ['invoices', '/api/invoices'],
+        ['catalog', '/api/catalog_items'], ['companies', '/api/contract_companies'],
+        ['customers', '/api/customers'], ['equipment', '/api/equipment'],
+      ];
+      const results = await Promise.allSettled(paths.map(([, path]) => apiGet(path)));
+      if (cancelled) return;
+      const out: any = {};
+      results.forEach((r, i) => {
+        const key = paths[i][0];
+        const d: any = r.status === 'fulfilled' ? r.value.data : null;
+        out[key] = Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [];
+      });
+      setLive(out); setLiveLoading(false);
+    })();
+    return () => { cancelled = true; };
+  }, [loggedIn]);
 
   useEffect(() => {
     const t = localStorage.getItem('sfToken');
@@ -460,13 +463,54 @@ function StaffPage() {
   const nav: NavItem[] = [
     { name: 'Dashboard', icon: <LayoutDashboard size={17} /> },
     { name: 'Enquiries', icon: <MessageSquareMore size={17} /> },
+    { name: 'Unresolved Issues', icon: <AlertTriangle size={17} /> },
+    { name: 'Resolved Issues', icon: <CheckCircle2 size={17} /> },
     { name: 'Quotations', icon: <ClipboardList size={17} /> },
-    { name: 'Jobs', icon: <FileText size={17} /> },
+    { name: 'Invoices', icon: <Receipt size={17} /> },
+    { name: 'Services & Products', icon: <BookOpen size={17} /> },
+    { name: 'Contract Clients', icon: <Users size={17} /> },
     { name: 'Equipment', icon: <Activity size={17} /> },
-    { name: 'Clients', icon: <Users size={17} /> },
     { name: 'Maintenance', icon: <Wrench size={17} /> },
-    { name: 'Settings', icon: <Bell size={17} /> }
+    { name: 'Google Reviews', icon: <Star size={17} /> },
+    { name: 'Jobs', icon: <FileText size={17} /> },
+    { name: 'Clients', icon: <Users size={17} /> },
+    { name: 'Settings', icon: <SettingsIcon size={17} /> }
   ];
+
+  const UNRESOLVED = ['New', 'Assigned', 'In Progress', 'Responded', 'Assessment', 'Quoted', 'Open', 'Pending'];
+  const rowName = (r: any) => r?.customer_name || r?.customer || r?.name || r?.company_name || '—';
+  const rowStatus = (r: any) => r?.status || '—';
+  const daysOpen = (r: any) => {
+    const t = r?.created_at ? new Date(r.created_at).getTime() : NaN;
+    return isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 86400000));
+  };
+  const fmtTime = (r: any) => {
+    const t = r?.created_at ? new Date(r.created_at) : null;
+    return t && !isNaN(t.getTime()) ? t.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+  };
+  const allEnquiries = [...(live.guest || []), ...(live.enquiries || [])];
+  const unresolvedList = allEnquiries.filter((r: any) => UNRESOLVED.includes(r.status) || (r.status !== 'Resolved' && r.status !== 'Closed'));
+  const resolvedList = allEnquiries.filter((r: any) => r.status === 'Resolved' || r.status === 'Closed');
+  const pendingQuotes = (live.quotes || []).filter((r: any) => !['Accepted', 'Converted', 'Declined', 'Expired'].includes(r.status));
+  const invoicesAwaiting = (live.invoices || []).filter((r: any) => ['Pending Payment', 'Sent', 'Awaiting Payment', 'Overdue', 'Unpaid'].includes(r.status));
+  const urgentCount = allEnquiries.filter((r: any) => r.status === 'New').length;
+  const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
+  const recentRows = [
+    ...allEnquiries.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.request || r.wo_number || 'Enquiry received', client: rowName(r), status: rowStatus(r) })),
+    ...(live.quotes || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.job || r.description || ('Quotation ' + (r.id || '')), client: rowName(r), status: rowStatus(r) })),
+    ...(live.invoices || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Invoice ' + (r.invoice_number || ''), client: rowName(r), status: rowStatus(r) })),
+  ].sort((a: any, b: any) => new Date(b.t || 0).getTime() - new Date(a.t || 0).getTime()).slice(0, 8);
+
+  const liveTable = (heads: string[], rows: any[][], emptyMsg: string) => (
+    <table className="dataTable">
+      <thead><tr>{heads.map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>
+        {rows.length === 0
+          ? <tr><td colSpan={heads.length} style={{ color: '#dbeafe' }}>{liveLoading ? 'Loading live records…' : emptyMsg}</td></tr>
+          : rows.map((r, i) => <tr key={i}>{r.map((c: any, j: number) => <td key={j}>{c}</td>)}</tr>)}
+      </tbody>
+    </table>
+  );
 
   let tabContent: React.ReactNode;
   switch (tab) {
@@ -476,54 +520,127 @@ function StaffPage() {
           <div className="statsGrid">
             <div className="statCard">
               <div className="statIcon"><Smartphone size={18} /></div>
-              <span className="statLabel">New enquiries</span>
-              <span className="statValue">12</span>
-              <span className="statNote">3 urgent</span>
+              <span className="statLabel">Open Enquiries</span>
+              <span className="statValue">{liveLoading ? '…' : allEnquiries.length}</span>
+              <span className="statNote">{urgentCount} new</span>
+            </div>
+            <div className="statCard">
+              <div className="statIcon"><AlertTriangle size={18} /></div>
+              <span className="statLabel">Unresolved Issues</span>
+              <span className="statValue">{liveLoading ? '…' : unresolvedList.length}</span>
+              <span className="statNote">{overdue5} open &gt;5 days</span>
             </div>
             <div className="statCard">
               <div className="statIcon"><ClipboardList size={18} /></div>
-              <span className="statLabel">Quotes pending</span>
-              <span className="statValue">4</span>
-              <span className="statNote">2 overdue</span>
+              <span className="statLabel">Pending Quotations</span>
+              <span className="statValue">{liveLoading ? '…' : pendingQuotes.length}</span>
+              <span className="statNote">awaiting response</span>
             </div>
             <div className="statCard">
-              <div className="statIcon"><Wrench size={18} /></div>
-              <span className="statLabel">Active jobs</span>
-              <span className="statValue">8</span>
-              <span className="statNote">1 due today</span>
-            </div>
-            <div className="statCard">
-              <div className="statIcon"><CheckCircle2 size={18} /></div>
-              <span className="statLabel">Completed this week</span>
-              <span className="statValue">14</span>
-              <span className="statNote">+3 vs last week</span>
+              <div className="statIcon"><Receipt size={18} /></div>
+              <span className="statLabel">Invoices Awaiting Payment</span>
+              <span className="statValue">{liveLoading ? '…' : invoicesAwaiting.length}</span>
+              <span className="statNote">sent / pending</span>
             </div>
           </div>
           <div className="glass glassCardCompact" style={{ marginTop: 16 }}>
-            <table className="dataTable">
-              <thead><tr>
-                <th>Time</th><th>Activity</th><th>Client</th><th>Status</th>
-              </tr></thead>
-              <tbody>
-                {logs.map(([time, activity, client, status], i) => (
-                  <tr key={i}>
-                    <td>{time}</td>
-                    <td>{activity}</td>
-                    <td>{client}</td>
-                    <td><span style={{ fontSize: 11, fontWeight: 600, color: status === 'Due soon' ? '#c0392b' : '#1ea155' }}>{status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            {liveTable(['Time', 'Activity', 'Client', 'Status'],
+              recentRows.map((r: any) => [r.time, r.act, r.client, <span key="s" className="statNote">{r.status}</span>]),
+              'No live records yet — new enquiries, quotations and invoices from Neon will appear here automatically.')}
           </div>
+        </div>
+      );
+      break;
+    case 'Enquiries':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Guest vs. signed-up enquiries with 5-minute response timers and PDF export from the enquiry board.</p>
+          {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status'],
+            allEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type || r.source || 'Guest', <span key="s" className="statNote">{rowStatus(r)}</span>]),
+            'No enquiries yet — submissions from / and /clients appear here automatically.')}
+        </div>
+      );
+      break;
+    case 'Unresolved Issues':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Unresolved Issues</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Open work orders with Days Open badges. Individual &amp; consolidated PDFs are generated from these records.</p>
+          {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status'],
+            unresolvedList.map((r: any) => [r.wo_number || '—', rowName(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r)]),
+            'No unresolved issues — everything is resolved.')}
+        </div>
+      );
+      break;
+    case 'Resolved Issues':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed work orders — consolidated PDF plus one-click invoice generation.</p>
+          {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
+            resolvedList.map((r: any) => [r.wo_number || '—', rowName(r), r.technician || '—', rowStatus(r), <button key="g" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>]),
+            'No resolved issues yet.')}
+        </div>
+      );
+      break;
+    case 'Quotations':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations with PDF export.</p>
+          {liveTable(['Date', 'Client', 'Job / Description', 'Value (K)', 'Status'],
+            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>]),
+            'No quotations yet.')}
+        </div>
+      );
+      break;
+    case 'Invoices':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Invoices</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Edit invoices and send via WhatsApp / Email. Payment status tracked live.</p>
+          {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status'],
+            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>]),
+            'No invoices yet — generate one from a resolved issue.')}
+        </div>
+      );
+      break;
+    case 'Services & Products':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Services &amp; Products — Price Catalog</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing.</p>
+          {liveTable(['Category', 'Item', 'Unit', 'Price (K)'],
+            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.unit || '—', r.unit_price ?? '—']),
+            'No catalog items yet.')}
+        </div>
+      );
+      break;
+    case 'Contract Clients':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Contract Clients</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract companies fault-reporting from the /clients portal.</p>
+          {liveTable(['Company', 'Site', 'Address', 'Status'],
+            (live.companies || []).map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.address || '—', r.status || 'Active']),
+            'No contract clients yet.')}
+        </div>
+      );
+      break;
+    case 'Google Reviews':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#ffffff' }}>Google Reviews</h2>
+          <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>Review campaigns and customer satisfaction follow-ups appear here once live records are captured.</p>
         </div>
       );
       break;
     default:
       tabContent = (
         <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#0f172a' }}>{tab}</h2>
-          <p style={{ color: '#1e293b', margin: 0 }}>{tab} module — SIAMS RB Staff Operations</p>
+          <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#ffffff' }}>{tab}</h2>
+          <p style={{ color: '#dbeafe', margin: 0 }}>{tab} module — SIAMS RB Staff Operations. Live records from Neon Postgres appear here.</p>
         </div>
       );
   }
@@ -570,23 +687,27 @@ function StaffPage() {
   }
 
   return (
-    <div className="staffShell" style={{ display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto' }}>
+    <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto', background: '#050912' }}>
+      <div className="staffWallpaper" aria-hidden="true" />
       <aside className="staffSidebar" style={{
-        background: 'rgba(255,255,255,0.55)',
-        borderRight: '1px solid rgba(255,255,255,0.75)',
+        background: 'rgba(10, 16, 30, 0.65)',
+        backdropFilter: 'blur(28px) saturate(185%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(185%)',
+        borderRight: '1px solid rgba(255, 255, 255, 0.16)',
         padding: 24,
         display: 'flex',
         flexDirection: 'column'
       }}>
         <div className="staffBrand" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 26 }}>
-          <div className="staffMark" style={{
-            width: 32, height: 32, borderRadius: 10,
-            background: 'linear-gradient(135deg, #2d6daa 0%, #1a4d7a 100%)',
-            display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700
-          }}>S</div>
+          <div className="staffMarkCircle logoBadge" style={{
+            width: 48, height: 48, borderRadius: '50%', padding: 0, overflow: 'hidden',
+            background: '#ffffff', display: 'grid', placeItems: 'center', flexShrink: 0
+          }}>
+            <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '112%', height: '112%', objectFit: 'cover', borderRadius: '50%', display: 'block', flexShrink: 0 }} />
+          </div>
           <div>
-            <b style={{ fontSize: 15, color: '#0b1726' }}>SIAMS RB</b>
-            <div style={{ fontSize: 11, color: '#5a7490' }}>Engineering &amp; Refrigeration</div>
+            <b style={{ fontSize: 15, color: '#ffffff' }}>SIAMS RB</b>
+            <div style={{ fontSize: 11, color: '#dbeafe' }}>Engineering &amp; Refrigeration</div>
           </div>
         </div>
         <div className="staffNav" style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
@@ -594,8 +715,9 @@ function StaffPage() {
             <button key={item.name} onClick={() => setTab(item.name)} style={{
               width: '100%', display: 'flex', alignItems: 'center', gap: 10,
               padding: 10, borderRadius: 12, border: 'none',
-              background: tab === item.name ? 'rgba(45, 109, 170, 0.15)' : 'transparent',
-              color: tab === item.name ? '#2d6daa' : '#0b1726',
+              background: tab === item.name ? 'rgba(45, 109, 170, 0.35)' : 'rgba(255, 255, 255, 0.04)',
+              border: tab === item.name ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid transparent',
+              color: '#ffffff',
               font: '500 14px IBM Plex Sans, Arial, sans-serif',
               cursor: 'pointer', textAlign: 'left'
             }}>
@@ -603,7 +725,7 @@ function StaffPage() {
             </button>
           ))}
         </div>
-        <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.50)' }}>
+        <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.16)' }}>
           <button onClick={handleLogout} className="glassBtn glassBtnDanger" style={{
             width: '100%', fontSize: '13px', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
           }}>
@@ -618,7 +740,7 @@ function StaffPage() {
             <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
           </div>
           <div className="staffActions" style={{ display: 'flex', gap: 10 }}>
-            <button className="iconBtn" onClick={() => setModal(true)} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.55)', color: '#0b1726', border: '1px solid rgba(255,255,255,0.75)', cursor: 'pointer' }}>
+            <button className="iconBtn" onClick={() => setModal(true)} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.10)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.24)', cursor: 'pointer' }}>
               <Bell size={18} />
             </button>
             <button className="primaryBtn" onClick={() => setModal(true)} style={{ background: 'linear-gradient(135deg, #2d6daa 0%, #1a4d7a 100%)', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', font: '600 13px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -633,10 +755,10 @@ function StaffPage() {
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'rgba(8, 29, 50, 0.30)'
           }} onMouseDown={() => setModal(false)}>
-            <div className="glass" style={{ padding: 32, borderRadius: 22, maxWidth: 450, width: '90%', background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(24px) saturate(185%)' }} onMouseDown={e => e.stopPropagation()}>
+            <div className="glass" style={{ padding: 32, borderRadius: 22, maxWidth: 450, width: '90%', background: 'linear-gradient(145deg, rgba(255,255,255,0.12) 0%, rgba(8,14,26,0.72) 100%)', backdropFilter: 'blur(26px) saturate(185%)', WebkitBackdropFilter: 'blur(26px) saturate(185%)', border: '1px solid rgba(255,255,255,0.24)', color: '#ffffff' }} onMouseDown={e => e.stopPropagation()}>
               <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ float: 'right', fontSize: '13px', padding: '6px 12px' }}><X size={16} /></button>
-              <h2 style={{ margin: '0 0 8px', color: '#0b1726' }}>Add a new customer job</h2>
-              <p style={{ color: '#5a7490', margin: '0 0 20px' }}>Demo entry — production records will feed the automation workflows.</p>
+              <h2 style={{ margin: '0 0 8px', color: '#ffffff' }}>Add a new customer job</h2>
+              <p style={{ color: '#dbeafe', margin: '0 0 20px' }}>Quick entry — production records feed the live Neon-backed workflows.</p>
               <div className="formGroup" style={{ marginBottom: 14 }}>
                 <label className="glassLabel">Customer / company</label>
                 <input className="glassInput" placeholder="e.g. Acme Zambia Ltd" />
