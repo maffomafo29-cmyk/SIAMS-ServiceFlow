@@ -60,17 +60,6 @@ async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
   return [];
 }
 
-// TEMP diagnostic (no secrets): reports which Neon HTTP variant works for this deployment's DATABASE_URL
-async function diagDb(): Promise<any> {
-  const out: any = { hasDatabaseUrl: !!DATABASE_URL, neonHost, neonDbName, attempts: [] };
-  try { out.scheme = new URL(DATABASE_URL).protocol; } catch { out.scheme = null; }
-  const rows: any[] = await neonSql(`SELECT 1 as ok`);
-  out.select1Works = Array.isArray(rows) && rows.length > 0;
-  const users: any[] = await neonSql(`SELECT count(*)::int as n FROM sf_users`);
-  out.sfUsersCount = Array.isArray(users) && users[0] ? users[0].n : null;
-  return out;
-}
-
 async function runMigrations() {
   await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_users (
@@ -441,8 +430,6 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    if (path === '/api/diag-db') { res.status(200).json(await diagDb()); return; }
-
     // ========== AUTH ROUTES ==========
     if (path.startsWith('/api/auth')) {
       const subPath = path.replace('/api/auth', '');
@@ -507,7 +494,7 @@ export default async function handler(req: any, res: any) {
         res.status(200).json({
           ok: true, token,
           user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
-          expires_at,
+          expires_at: expiresAt,
         });
         return;
       }
