@@ -1206,6 +1206,9 @@ input, select, textarea { font-size: 16px !important; }
   margin-bottom: 10px;
 }
 .staffShell .notifItem:last-child { margin-bottom: 0; }
+.staffShell button.notifItem { width: 100%; text-align: left; font: inherit; cursor: pointer; transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.staffShell button.notifItem:hover, .staffShell button.notifItem:focus-visible { background: rgba(36,165,160,0.14); border-color: rgba(36,165,160,0.55); box-shadow: 0 0 0 1px rgba(36,165,160,0.25), 0 10px 28px rgba(0,0,0,0.35); outline: none; }
+.staffShell button.notifItem:active { transform: scale(0.99); }
 @media (max-width: 640px) {
   .staffShell .notifPanel { right: 8px; left: 8px; width: auto; top: 70px; }
 }
@@ -1213,7 +1216,9 @@ input, select, textarea { font-size: 16px !important; }
 /* Notifications backdrop + full-screen center (Liquid Glass, colors untouched) */
 .staffShell .notifBackdrop {
   position: fixed; inset: 0; z-index: 45;
-  background: rgba(3, 6, 12, 0.45);
+  background: rgba(4, 7, 15, 0.48);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 .staffShell .notifCloseBtn {
   min-width: 36px; min-height: 36px;

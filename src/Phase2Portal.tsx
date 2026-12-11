@@ -7,6 +7,7 @@ import {
   getGuestEnquiries, resolveGuestEnquiry, checkDuplicateGuestEnquiry,
   getDailyBriefing, apiPost,
 } from './api';
+import { openBrandedPdf } from './brandedPdf';
 import {
   Plus, Edit2, Trash2, Save, Copy, Mail, Phone, FileText,
   Barcode, ShoppingCart, CreditCard, Send, Clock, RefreshCw, X,
@@ -478,6 +479,7 @@ export function InvoiceTab({ resolvedEnquiries }: { resolvedEnquiries: any[] }):
                   <td className="invActions">
                     <button className="outline small" onClick={() => sendInvoice(inv, 'whatsapp')}><Send size={14}/> WhatsApp</button>
                     <button className="outline small" onClick={() => sendInvoice(inv, 'email')}><Mail size={14}/> Email</button>
+                    <button className="outline small" onClick={() => openBrandedPdf({ title: 'Invoice', docType: 'Invoice PDF', refNo: inv.invoice_number, client: inv.customer_name, clientLabel: 'Client', site: inv.site || '', contact: inv.customer_contact || '', status: inv.status, created: inv.created_at ? new Date(inv.created_at).toLocaleString() : '—', section: 'Invoices', problem: inv.notes || ('Invoice ' + inv.invoice_number), extraRows: [['Work Order', inv.wo_number || '—'], ['Total (K)', String(inv.total ?? '—')], ['Subtotal (K)', String(inv.subtotal ?? '—')], ['VAT (K)', String(inv.vat ?? '—')]] })}><FileText size={14}/> PDF</button>
                     {inv.status === 'Pending Payment' && <button className="outline small" onClick={() => markPaid(inv.id)}><CreditCard size={14}/> Paid</button>}
                     {inv.status === 'Draft' && <button className="outline small" onClick={() => { setEditingInvoice(inv); loadItems(inv.id); setShowGenerator(true); }}><Edit2 size={14}/> Edit</button>}
                     <button className="danger small" onClick={() => deleteInv(inv.id)}><Trash2 size={14}/></button>

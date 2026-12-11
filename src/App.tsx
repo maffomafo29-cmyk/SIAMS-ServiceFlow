@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
 import { loginAuth, API, apiGet } from './api';
+import { openBrandedPdf } from './brandedPdf';
 
 // ============================================================
 // TYPES
@@ -535,14 +536,14 @@ function StaffPage() {
   const escHtml = (v: any) => String(v ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const markAllRead = () => setNotifRead(notifications.map(n => n.id));
   const markOneRead = (id: string) => setNotifRead(prev => prev.includes(id) ? prev : [...prev, id]);
+  const toggleOneRead = (id: string) => setNotifRead(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const openNotification = (id: string) => { setSelectedNotifId(id); markOneRead(id); setNotifOpen(false); setNotifCenterOpen(true); };
   const selectedNotif = notifications.find(n => n.id === selectedNotifId) || notifications[0] || null;
   const exportNotifPdf = (n: any) => {
-    const logoUrl = window.location.origin + '/siams-logo.png';
-    const html = '<!doctype html><html><head><title>' + escHtml(n.refNo) + ' — SIAMS RB Notification</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#0b1220}img{width:110px;height:110px;object-fit:cover;border-radius:50%}h1{color:#2d6daa}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #dbeafe;padding:10px;text-align:left}th{background:#eff6ff;width:220px}</style></head><body><img src="' + logoUrl + '" alt="SIAMS RB"><h1>SIAMS RB — Notification Summary</h1><p>Engineering &amp; Refrigeration</p><table><tr><th>Type</th><td>' + escHtml(n.kind) + '</td></tr><tr><th>Work Order / Reference</th><td>' + escHtml(n.refNo) + '</td></tr><tr><th>Client / Prospect</th><td>' + escHtml(n.client) + '</td></tr><tr><th>Status</th><td>' + escHtml(n.status) + '</td></tr><tr><th>Timestamp</th><td>' + escHtml(n.created) + '</td></tr><tr><th>Section</th><td>' + escHtml(n.tab) + '</td></tr><tr><th>Problem / Description</th><td>' + escHtml(n.problem || n.detail) + '</td></tr></table></body></html>';
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 400); }
-    else { const url = URL.createObjectURL(new Blob([html], { type: 'text/html' })); window.open(url, '_blank'); }
+    openBrandedPdf({ title: 'Notification Summary', docType: 'SIAMS RB Notification', refNo: n.refNo, client: n.client, status: n.status, created: n.created, section: n.tab, problem: n.problem || n.detail, extraRows: [['Type', n.kind], ['Title', n.title]] });
   };
+  const exportRowPdf = (d: any) => openBrandedPdf(d);
+  const pdfBtn = (label: string, data: any) => (<button key={label} type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportRowPdf(data)}>{label}</button>);
   const urgentCount = prospectEnquiries.filter((r: any) => r.status === 'New').length;
   const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
   const recentRows = [
@@ -609,8 +610,8 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
-          {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status'],
-            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>]),
+          {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status', ''],
+            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })]),
             'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
@@ -620,8 +621,9 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Unresolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract-client fault tickets only (/clients portal): company · branch · reporter, WO number, Days Open badges, individual &amp; consolidated SIAMS RB PDFs.</p>
-          {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status'],
-            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r)]),
+          <div style={{ marginBottom: 12 }}>{pdfBtn('Export Consolidated PDF', { title: 'Consolidated Unresolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'UNRESOLVED-' + unresolvedList.length, client: 'Contract Clients (' + unresolvedList.length + ' open)', status: overdue5 + ' open >5 days', created: new Date().toLocaleString('en-GB'), section: 'Unresolved Issues', problem: unresolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' (' + (daysOpen(r) ?? '—') + 'd open)').join('\n') || 'No unresolved contract issues.' })}</div>
+          {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status', ''],
+            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('Export PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
             'No unresolved contract issues — everything is resolved.')}
         </div>
       );
@@ -632,7 +634,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
           {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <button key="g" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>]),
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
             'No resolved contract issues yet.')}
         </div>
       );
@@ -642,8 +644,8 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations with PDF export.</p>
-          {liveTable(['Date', 'Client', 'Job / Description', 'Value (K)', 'Status'],
-            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>]),
+          {liveTable(['Date', 'Client', 'Job / Description', 'Value (K)', 'Status', ''],
+            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Quotation', docType: 'Quotation PDF', refNo: String(r.wo_number || r.quote_number || r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Quotations', problem: String(r.job || r.description || r.request || 'Quotation'), extraRows: [['Value (K)', String(r.value ?? r.total ?? '—')]] })]),
             'No quotations yet.')}
         </div>
       );
@@ -653,8 +655,8 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Invoices</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Edit invoices and send via WhatsApp / Email. Payment status tracked live.</p>
-          {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status'],
-            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>]),
+          {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status', ''],
+            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Total (K)', String(r.total ?? '—')]] })]),
             'No invoices yet — generate one from a resolved issue.')}
         </div>
       );
@@ -821,11 +823,11 @@ function StaffPage() {
             {notifications.length === 0 ? (
               <div className="notifItem"><b style={{ color: '#ffffff', fontSize: 13 }}>All caught up</b><div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>No new prospect enquiries, SLA dues, aged contract faults, or pending invoices.</div></div>
             ) : notifications.map(n => (
-              <div key={n.id} className="notifItem" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1 }}>
-                <div style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</div>
-                <div style={{ color: '#ffffff', fontWeight: 600, fontSize: 13, marginTop: 4 }}>{n.title}</div>
-                <div style={{ color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</div>
-              </div>
+              <button key={n.id} type="button" className="notifItem" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1, cursor: 'pointer' }} onClick={() => openNotification(n.id)} aria-label={'Open notification ' + n.title}>
+                <span style={{ display: 'block', fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</span>
+                <span style={{ display: 'block', color: '#ffffff', fontWeight: 600, fontSize: 13, marginTop: 4 }}>{n.title}</span>
+                <span style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
+              </button>
             ))}
             <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setNotifCenterOpen(true); setNotifOpen(false); setSelectedNotifId(notifications[0]?.id || null); }} style={{ width: '100%', marginTop: 14, padding: '10px 16px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>View Details</button>
           </div>
@@ -872,7 +874,11 @@ function StaffPage() {
                     </table>
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
                       <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setTab(selectedNotif.tab); setNotifCenterOpen(false); }} style={{ padding: '10px 16px', cursor: 'pointer' }}>Open {selectedNotif.tab} tab</button>
-                      <button type="button" className="glassBtn glassBtnOutline" onClick={() => markOneRead(selectedNotif.id)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Mark read</button>
+                      {notifRead.includes(selectedNotif.id) ? (
+                        <button type="button" className="glassBtn glassBtnPrimary" onClick={() => toggleOneRead(selectedNotif.id)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Read ✓</button>
+                      ) : (
+                        <button type="button" className="glassBtn glassBtnOutline" onClick={() => toggleOneRead(selectedNotif.id)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Mark read</button>
+                      )}
                       <button type="button" className="glassBtn glassBtnOutline" onClick={() => exportNotifPdf(selectedNotif)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Export PDF</button>
                     </div>
                   </>) : <p style={{ color: '#dbeafe' }}>Select a notification.</p>}
