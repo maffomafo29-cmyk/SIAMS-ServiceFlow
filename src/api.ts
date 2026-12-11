@@ -223,12 +223,12 @@ export async function checkDuplicateGuestEnquiry(branchId: string, request: stri
 
 // ===== Phase 2: Catalog Items =====
 export async function getCatalogItems(activeOnly?: boolean) {
-  const url = activeOnly ? API + '/catalog_items?active=true' : API + '/catalog_items';
+  const url = activeOnly ? API + '/api/catalog_items?active=true' : API + '/api/catalog_items';
   const r = await fetch(url);
   return await safeJson(r) || { ok: false, data: [] };
 }
 export async function createCatalogItem(body: any) {
-  const r = await fetch(API + '/catalog_items', {
+  const r = await fetch(API + '/api/catalog_items', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -236,7 +236,7 @@ export async function createCatalogItem(body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function updateCatalogItem(id: string, body: any) {
-  const r = await fetch(API + '/catalog_items/' + id, {
+  const r = await fetch(API + '/api/catalog_items/' + id, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -244,18 +244,18 @@ export async function updateCatalogItem(id: string, body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function deleteCatalogItem(id: string) {
-  const r = await fetch(API + '/catalog_items/' + id, { method: 'DELETE' });
+  const r = await fetch(API + '/api/catalog_items/' + id, { method: 'DELETE' });
   return await safeJson(r) || { ok: false };
 }
 
 // ===== Phase 2: Invoices =====
 export async function getInvoices(status?: string) {
-  const url = status ? API + '/invoices?status=' + encodeURIComponent(status) : API + '/invoices';
+  const url = status ? API + '/api/invoices?status=' + encodeURIComponent(status) : API + '/api/invoices';
   const r = await fetch(url);
   return await safeJson(r) || { ok: false, data: [] };
 }
 export async function createInvoice(body: any) {
-  const r = await fetch(API + '/invoices', {
+  const r = await fetch(API + '/api/invoices', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -263,7 +263,7 @@ export async function createInvoice(body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function updateInvoice(id: string, body: any) {
-  const r = await fetch(API + '/invoices/' + id, {
+  const r = await fetch(API + '/api/invoices/' + id, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -271,15 +271,15 @@ export async function updateInvoice(id: string, body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function deleteInvoice(id: string) {
-  const r = await fetch(API + '/invoices/' + id, { method: 'DELETE' });
+  const r = await fetch(API + '/api/invoices/' + id, { method: 'DELETE' });
   return await safeJson(r) || { ok: false };
 }
 export async function getInvoiceItems(invoiceId: string) {
-  const r = await fetch(API + '/invoices/' + invoiceId + '/items');
+  const r = await fetch(API + '/api/invoices/' + invoiceId + '/items');
   return await safeJson(r) || { ok: false, data: [] };
 }
 export async function createInvoiceItem(body: any) {
-  const r = await fetch(API + '/invoice_items', {
+  const r = await fetch(API + '/api/invoice_items', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -287,7 +287,7 @@ export async function createInvoiceItem(body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function updateInvoiceItem(id: string, body: any) {
-  const r = await fetch(API + '/invoice_items/' + id, {
+  const r = await fetch(API + '/api/invoice_items/' + id, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -295,7 +295,7 @@ export async function updateInvoiceItem(id: string, body: any) {
   return await safeJson(r) || { ok: false };
 }
 export async function deleteInvoiceItem(id: string) {
-  const r = await fetch(API + '/invoice_items/' + id, { method: 'DELETE' });
+  const r = await fetch(API + '/api/invoice_items/' + id, { method: 'DELETE' });
   return await safeJson(r) || { ok: false };
 }
 

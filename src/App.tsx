@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
-import { loginAuth, API, apiGet } from './api';
+import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf } from './brandedPdf';
 
 // ============================================================
@@ -397,6 +397,19 @@ function StaffPage() {
   useEffect(() => { try { localStorage.setItem('sfNotifRead', JSON.stringify(notifRead)); } catch {} }, [notifRead]);
   const [live, setLive] = useState<any>({ guest: [], enquiries: [], quotes: [], invoices: [], catalog: [], companies: [], customers: [], equipment: [] });
   const [liveLoading, setLiveLoading] = useState(false);
+  const [invoiceEditor, setInvoiceEditor] = useState<any>(null);
+  const [invItems, setInvItems] = useState<any[]>([]);
+  const [invMsg, setInvMsg] = useState('');
+  const [invBusy, setInvBusy] = useState(false);
+  const [genBusyId, setGenBusyId] = useState('');
+  const [quoteDraft, setQuoteDraft] = useState<any>(null);
+  const [quoteItems, setQuoteItems] = useState<any[]>([]);
+  const [quoteMsg, setQuoteMsg] = useState('');
+  const [savedQuote, setSavedQuote] = useState<any>(null);
+  const [catalogDraft, setCatalogDraft] = useState<any>({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' });
+  const [editingCatalogId, setEditingCatalogId] = useState<string | null>(null);
+  const [invPick, setInvPick] = useState('');
+  const [quotePick, setQuotePick] = useState('');
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -553,6 +566,134 @@ function StaffPage() {
     ...(live.invoices || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Invoice ' + (r.invoice_number || ''), client: rowName(r), status: rowStatus(r) })),
   ].sort((a: any, b: any) => new Date(b.t || 0).getTime() - new Date(a.t || 0).getTime()).slice(0, 8);
 
+
+  const reloadLiveState = async () => {
+    const paths: Array<[string, string]> = [
+      ['guest', '/api/guest_enquiries'], ['enquiries', '/api/enquiries'],
+      ['quotes', '/api/quotes'], ['invoices', '/api/invoices'],
+      ['catalog', '/api/catalog_items'], ['companies', '/api/contract_companies'],
+      ['customers', '/api/customers'], ['equipment', '/api/equipment'],
+    ];
+    const results = await Promise.allSettled(paths.map(([, path]) => apiGet(path)));
+    const out: any = {};
+    results.forEach((r, i) => {
+      const key = paths[i][0];
+      const d: any = r.status === 'fulfilled' ? r.value.data : null;
+      out[key] = Array.isArray(d) ? d : Array.isArray(d?.data) ? d.data : [];
+    });
+    setLive((prev: any) => ({ ...prev, ...out }));
+    return out;
+  };
+  const calcItemsTotals = (items: any[]) => {
+    const subtotal = items.reduce((sum: number, it: any) => sum + Number(it.quantity || 1) * Number(it.unit_price || 0), 0);
+    const vat = Math.round(subtotal * 0.16 * 100) / 100;
+    return { subtotal: Math.round(subtotal * 100) / 100, vat, total: Math.round((subtotal + vat) * 100) / 100 };
+  };
+  const fmtK = (v: any) => 'K ' + Number(v || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const itemsSummaryText = (items: any[]) => (items || []).map((it: any) => `${it.description || 'Item'} x${it.quantity || 1} — ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`).join('\n');
+  const openInvoiceEditor = async (inv: any) => {
+    setInvMsg('');
+    setInvoiceEditor({ ...inv });
+    setInvItems(Array.isArray(inv.items) ? inv.items.map((x: any) => ({ ...x })) : []);
+    try {
+      const r: any = await apiGet('/api/invoices/' + inv.id + '/items');
+      const its = r?.data?.data;
+      if (Array.isArray(its)) setInvItems(its.map((x: any) => ({ ...x })));
+    } catch {}
+  };
+  const generateInvoice = async (r: any) => {
+    setGenBusyId(String(r.id || r.wo_number || ''));
+    try {
+      const resp: any = await apiPost('/api/invoices/generate-from-wo', { guest_enquiry_id: r.id, wo_number: r.wo_number });
+      const inv = resp?.data?.data;
+      if (!resp?.ok || !inv?.id) { window.alert('Could not generate invoice: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
+      setTab('Invoices');
+      setLive((prev: any) => ({ ...prev, invoices: [inv, ...(prev.invoices || []).filter((x: any) => x.id !== inv.id)] }));
+      await openInvoiceEditor(inv);
+      reloadLiveState();
+    } catch { window.alert('Network error while generating invoice — please retry.'); }
+    finally { setGenBusyId(''); }
+  };
+  const saveInvoice = async (statusOverride?: string) => {
+    if (!invoiceEditor?.id) return null;
+    setInvBusy(true); setInvMsg('');
+    try {
+      const body: any = {
+        customer_name: invoiceEditor.customer_name, customer_contact: invoiceEditor.customer_contact,
+        site: invoiceEditor.site, wo_number: invoiceEditor.wo_number,
+        status: statusOverride || invoiceEditor.status || 'Draft',
+        notes: invoiceEditor.notes || '', currency: 'ZMW', items: invItems,
+      };
+      const resp: any = await apiPut('/api/invoices/' + invoiceEditor.id, body);
+      const saved = resp?.data?.data;
+      if (!resp?.ok || !saved?.id) { setInvMsg('Save failed: ' + (resp?.data?.error || 'server error')); return null; }
+      setInvoiceEditor({ ...saved });
+      if (Array.isArray(saved.items)) setInvItems(saved.items.map((x: any) => ({ ...x })));
+      setInvMsg('Invoice saved ✓ — ' + saved.invoice_number + ' · ' + fmtK(saved.total) + ' (' + saved.status + ')');
+      reloadLiveState();
+      return saved;
+    } catch { setInvMsg('Save failed — network error, please retry.'); return null; }
+    finally { setInvBusy(false); }
+  };
+  const invoicePdf = (inv: any, items: any[]) => {
+    const t = calcItemsTotals(items);
+    openBrandedPdf({ title: 'Tax Invoice', docType: 'Invoice PDF', refNo: inv.invoice_number || String(inv.id || '—'), client: inv.customer_name || rowName(inv), clientLabel: 'Client', site: inv.site || '', contact: inv.customer_contact || '', status: inv.status || 'Draft', created: fmtTime(inv), section: 'Invoices', problem: itemsSummaryText(items) || String(inv.notes || inv.description || 'Invoice'), extraRows: [['Work Order', inv.wo_number || '—'], ['Subtotal', fmtK(t.subtotal)], ['VAT (16%)', fmtK(t.vat)], ['Total (K)', fmtK(t.total)]], lines: items.map((it: any) => `${it.description} — ${it.quantity || 1} x ${fmtK(it.unit_price)} = ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`) });
+  };
+  const sendInvoiceWhatsApp = async (inv: any, items: any[]) => {
+    const saved = await saveInvoice('Sent');
+    const useInv = saved || inv;
+    const t = calcItemsTotals(items);
+    let digits = String(useInv.customer_contact || '').replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = '260' + digits.slice(1);
+    const msg = `SIAMS RB Engineering & Refrigeration\nInvoice ${useInv.invoice_number || ''} (${useInv.status || 'Sent'})\nClient: ${useInv.customer_name || ''}\nWork Order: ${useInv.wo_number || '—'}\n\n${itemsSummaryText(items)}\nSubtotal: ${fmtK(t.subtotal)}\nVAT (16%): ${fmtK(t.vat)}\nTOTAL: ${fmtK(t.total)}\n\nPayment details on the attached SIAMS RB invoice PDF. Thank you.`;
+    window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(msg), '_blank');
+  };
+  const sendInvoiceEmail = async (inv: any, items: any[]) => {
+    const saved = await saveInvoice('Sent');
+    const useInv = saved || inv;
+    const t = calcItemsTotals(items);
+    const to = String(useInv.customer_contact || '').includes('@') ? String(useInv.customer_contact).trim() : '';
+    const subject = encodeURIComponent('SIAMS RB Invoice ' + (useInv.invoice_number || ''));
+    const body = encodeURIComponent(`Dear ${useInv.customer_name || 'Customer'},\n\nPlease find your SIAMS RB invoice ${useInv.invoice_number || ''} for Work Order ${useInv.wo_number || '—'}.\n\n${itemsSummaryText(items)}\nSubtotal: ${fmtK(t.subtotal)}\nVAT (16%): ${fmtK(t.vat)}\nTOTAL: ${fmtK(t.total)}\n\nKind regards,\nSIAMS RB Engineering & Refrigeration, Lusaka, Zambia`);
+    window.location.href = 'mailto:' + to + '?subject=' + subject + '&body=' + body;
+  };
+  const openQuoteBuilder = (r: any) => {
+    setQuoteMsg(''); setSavedQuote(null); setQuoteItems([]);
+    setQuoteDraft({ customer: rowName(r), contact: r.contact || r.phone || r.email || '', site: r.site || '', wo_number: r.wo_number || '', job: String(r.request || r.subject || r.message || 'Prospect enquiry') });
+  };
+  const saveQuote = async () => {
+    if (!quoteDraft?.customer || !quoteItems.length) { setQuoteMsg('Add at least one catalog line item before saving.'); return; }
+    setQuoteMsg('Saving quotation…');
+    const resp: any = await apiPost('/api/quotes', { customer: quoteDraft.customer, contact: quoteDraft.contact, site: quoteDraft.site, wo_number: quoteDraft.wo_number, job: quoteDraft.job, items: quoteItems, status: 'Awaiting response' });
+    const row = resp?.data?.data;
+    if (!resp?.ok || !row?.id) { setQuoteMsg('Save failed: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
+    setSavedQuote(row);
+    const t = calcItemsTotals(quoteItems);
+    setQuoteMsg('Quotation saved ✓ — ' + (row.quote_number || '') + ' · ' + fmtK(row.total ?? t.total));
+    reloadLiveState();
+  };
+  const exportQuotePdf = (q: any, items: any[]) => {
+    const its = items && items.length ? items : (Array.isArray(q.items) ? q.items : (typeof q.items === 'string' ? (() => { try { return JSON.parse(q.items); } catch { return []; } })() : []));
+    const t = calcItemsTotals(its);
+    openBrandedPdf({ title: 'Quotation', docType: 'Quotation PDF', refNo: q.quote_number || q.wo_number || String(q.id || '—'), client: q.customer || rowName(q), clientLabel: 'Client / Prospect', site: q.site || '', contact: q.contact || '', status: q.status || 'Awaiting response', created: fmtTime(q), section: 'Quotations', problem: q.job || 'Quotation', extraRows: [['Subtotal', fmtK(t.subtotal)], ['VAT (16%)', fmtK(t.vat)], ['Total (K)', fmtK(q.total ?? t.total)]], lines: its.map((it: any) => `${it.description} — ${it.quantity || 1} x ${fmtK(it.unit_price)} = ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`) });
+  };
+  const quoteLinesOf = (r: any) => { try { const its: any[] = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]'); return (its || []).map((it: any) => `${it.description} — ${it.quantity || 1} x ${fmtK(it.unit_price)} = ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`); } catch { return []; } };
+  const saveCatalogItem = async (e: any) => {
+    e.preventDefault();
+    const body: any = { category: catalogDraft.category, name: catalogDraft.name, code: catalogDraft.code || null, unit: catalogDraft.unit || 'each', unit_price: Number(catalogDraft.unit_price || 0) };
+    const resp: any = editingCatalogId ? await apiPut('/api/catalog_items/' + editingCatalogId, body) : await apiPost('/api/catalog_items', body);
+    if (!resp?.ok) { window.alert('Catalog save failed: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
+    setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' });
+    setEditingCatalogId(null);
+    reloadLiveState();
+  };
+  const deleteCatalogItem = async (id: string) => {
+    if (!window.confirm('Delete this catalog item?')) return;
+    const resp: any = await apiDel('/api/catalog_items/' + id);
+    if (!resp?.ok) { window.alert('Delete failed: ' + (resp?.data?.error || 'server error')); return; }
+    reloadLiveState();
+  };
+
   const liveTable = (heads: string[], rows: any[][], emptyMsg: string) => (
     <div className="tableScroll">
     <table className="dataTable">
@@ -611,7 +752,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
           {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status', ''],
-            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })]),
+            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button>{pdfBtn('Export PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
             'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
@@ -634,7 +775,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
           {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating…' : 'Generate Invoice'}</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
             'No resolved contract issues yet.')}
         </div>
       );
@@ -645,7 +786,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations with PDF export.</p>
           {liveTable(['Date', 'Client', 'Job / Description', 'Value (K)', 'Status', ''],
-            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Quotation', docType: 'Quotation PDF', refNo: String(r.wo_number || r.quote_number || r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Quotations', problem: String(r.job || r.description || r.request || 'Quotation'), extraRows: [['Value (K)', String(r.value ?? r.total ?? '—')]] })]),
+            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Quotation', docType: 'Quotation PDF', refNo: String(r.wo_number || r.quote_number || r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Quotations', problem: String(r.job || r.description || r.request || 'Quotation'), extraRows: [['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Value (K)', String(r.value ?? r.total ?? '—')]], lines: quoteLinesOf(r) })]),
             'No quotations yet.')}
         </div>
       );
@@ -656,7 +797,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Invoices</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Edit invoices and send via WhatsApp / Email. Payment status tracked live.</p>
           {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status', ''],
-            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Total (K)', String(r.total ?? '—')]] })]),
+            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="wfPill active" style={{ cursor: 'default' }}>{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openInvoiceEditor(r)}>Edit</button>{pdfBtn('Export PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: itemsSummaryText(r.items || []) || String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Total (K)', String(r.total ?? '—')]], lines: (r.items || []).map((it: any) => `${it.description} — ${it.quantity || 1} x ${fmtK(it.unit_price)} = ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`) })}</span>]),
             'No invoices yet — generate one from a resolved issue.')}
         </div>
       );
@@ -665,10 +806,19 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Services &amp; Products — Price Catalog</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing.</p>
-          {liveTable(['Category', 'Item', 'Unit', 'Price (K)'],
-            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.unit || '—', r.unit_price ?? '—']),
-            'No catalog items yet.')}
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing. Add, edit or delete services and parts — prices pull live into quotations and invoices.</p>
+          <form onSubmit={saveCatalogItem} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
+            <label>Category<select className="wfInput" value={catalogDraft.category} onChange={(e) => setCatalogDraft({ ...catalogDraft, category: e.target.value })}><option>Service</option><option>Product</option></select></label>
+            <label style={{ flex: '1 1 220px' }}>Name<input className="wfInput" required value={catalogDraft.name} onChange={(e) => setCatalogDraft({ ...catalogDraft, name: e.target.value })} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
+            <label>Code<input className="wfInput" value={catalogDraft.code} onChange={(e) => setCatalogDraft({ ...catalogDraft, code: e.target.value })} placeholder="SVC-…" /></label>
+            <label>Unit<input className="wfInput" value={catalogDraft.unit} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit: e.target.value })} placeholder="each / kg / meter" /></label>
+            <label>Price (K)<input className="wfInput" type="number" min="0" step="0.01" required value={catalogDraft.unit_price} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit_price: e.target.value })} /></label>
+            <button type="submit" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer' }}>{editingCatalogId ? 'Save Item' : 'Add Item'}</button>
+            {editingCatalogId && <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => { setEditingCatalogId(null); setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' }); }}>Cancel edit</button>}
+          </form>
+          {liveTable(['Category', 'Item', 'Code', 'Unit', 'Price (K)', ''],
+            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
+            'No catalog items yet — the 10 standard HVAC & Refrigeration items seed automatically, or add your first item above.')}
         </div>
       );
       break;
@@ -917,6 +1067,126 @@ function StaffPage() {
             </div>
           </div>
         )}
+{invoiceEditor && (
+        <div className="wfOverlay" role="dialog" aria-label="Invoice Editor">
+          <div className="wfModal">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <div>
+                <h2 style={{ margin: '0 0 4px', color: '#ffffff', fontSize: 20 }}>Invoice Editor — {invoiceEditor.invoice_number || 'Draft'}</h2>
+                <p style={{ margin: 0, color: '#dbeafe', fontSize: 13 }}>Work Order {invoiceEditor.wo_number || '—'} · Status: {invoiceEditor.status || 'Draft'}</p>
+              </div>
+              <button type="button" className="glassBtn glassBtnOutline" onClick={() => setInvoiceEditor(null)} style={{ minWidth: 44, minHeight: 44, cursor: 'pointer' }} aria-label="Close invoice editor"><X size={18} /></button>
+            </div>
+            {invMsg && <div role="alert" style={{ marginTop: 12, padding: '10px 14px', borderRadius: 12, background: 'rgba(36,165,160,0.16)', border: '1px solid rgba(36,165,160,0.45)', color: '#ccfbf1', fontSize: 13, fontWeight: 600 }}>{invMsg}</div>}
+            <div className="wfGrid">
+              <label>Client / Company<input className="wfInput" value={invoiceEditor.customer_name || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, customer_name: e.target.value })} /></label>
+              <label>Contact (phone / email)<input className="wfInput" value={invoiceEditor.customer_contact || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, customer_contact: e.target.value })} placeholder="+260… or email" /></label>
+              <label>Site<input className="wfInput" value={invoiceEditor.site || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, site: e.target.value })} /></label>
+              <label>Work Order<input className="wfInput" value={invoiceEditor.wo_number || ''} readOnly /></label>
+            </div>
+            <label style={{ display: 'block', marginTop: 10 }}>Notes<textarea className="wfInput" rows={2} value={invoiceEditor.notes || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, notes: e.target.value })} /></label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }} aria-label="Invoice status">
+              {['Draft', 'Sent', 'Pending Payment', 'Paid'].map((st: string) => (
+                <button key={st} type="button" onClick={() => setInvoiceEditor({ ...invoiceEditor, status: st })} className={'wfPill' + ((invoiceEditor.status || 'Draft') === st ? ' active' : '')}>{st}</button>
+              ))}
+            </div>
+            <h3 style={{ color: '#fff', margin: '18px 0 8px', fontSize: 15 }}>Line items (from Services &amp; Products catalog)</h3>
+            <div className="tableScroll">
+              <table className="dataTable wfTable">
+                <thead><tr><th>Description</th><th>Qty</th><th>Unit Price (K)</th><th>Line Total</th><th></th></tr></thead>
+                <tbody>
+                  {invItems.length === 0 && <tr><td colSpan={5} style={{ color: '#dbeafe' }}>No line items yet — add from the catalog below.</td></tr>}
+                  {invItems.map((it: any, idx: number) => (
+                    <tr key={idx}>
+                      <td><input className="wfInput" value={it.description || ''} onChange={(e) => setInvItems(invItems.map((x: any, i: number) => i === idx ? { ...x, description: e.target.value } : x))} /></td>
+                      <td><input className="wfInput" type="number" min="1" step="1" value={it.quantity || 1} onChange={(e) => setInvItems(invItems.map((x: any, i: number) => i === idx ? { ...x, quantity: Number(e.target.value || 1) } : x))} /></td>
+                      <td><input className="wfInput" type="number" min="0" step="0.01" value={it.unit_price || 0} onChange={(e) => setInvItems(invItems.map((x: any, i: number) => i === idx ? { ...x, unit_price: Number(e.target.value || 0) } : x))} /></td>
+                      <td>{fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}</td>
+                      <td><button type="button" className="glassBtn glassBtnOutline" style={{ padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => setInvItems(invItems.filter((_: any, i: number) => i !== idx))}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end', marginTop: 12 }}>
+              <label style={{ flex: '1 1 280px' }}>Add from catalog
+                <select className="wfInput" value={invPick} onChange={(e) => setInvPick(e.target.value)}>
+                  <option value="">Select a service / product…</option>
+                  {(live.catalog || []).map((c: any) => <option key={c.id} value={c.id}>{c.category} — {c.name} · {fmtK(c.unit_price)} / {c.unit}</option>)}
+                </select>
+              </label>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => { const c = (live.catalog || []).find((x: any) => x.id === invPick); if (!c) return; setInvItems([...invItems, { catalog_item_id: c.id, description: c.name, category: c.category, unit: c.unit || 'each', quantity: 1, unit_price: Number(c.unit_price || 0) }]); setInvPick(''); }}>Add Item</button>
+            </div>
+            <div className="wfTotals">
+              <span>Subtotal: <b>{fmtK(calcItemsTotals(invItems).subtotal)}</b></span>
+              <span>VAT (16%): <b>{fmtK(calcItemsTotals(invItems).vat)}</b></span>
+              <span>Total: <b>{fmtK(calcItemsTotals(invItems).total)}</b></span>
+            </div>
+            <div className="wfActions">
+              <button type="button" className="primaryBtn" disabled={invBusy} onClick={() => saveInvoice()} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: invBusy ? 0.6 : 1 }}>{invBusy ? 'Saving…' : 'Save Invoice'}</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => invoicePdf(invoiceEditor, invItems)}>Export PDF</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceWhatsApp(invoiceEditor, invItems)}>Send via WhatsApp</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceEmail(invoiceEditor, invItems)}>Send via Email</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {quoteDraft && (
+        <div className="wfOverlay" role="dialog" aria-label="Quotation Builder">
+          <div className="wfModal">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <div>
+                <h2 style={{ margin: '0 0 4px', color: '#ffffff', fontSize: 20 }}>Create Quotation — {quoteDraft.customer}</h2>
+                <p style={{ margin: 0, color: '#dbeafe', fontSize: 13 }}>Catalog-powered builder pre-filled from the enquiry.</p>
+              </div>
+              <button type="button" className="glassBtn glassBtnOutline" onClick={() => setQuoteDraft(null)} style={{ minWidth: 44, minHeight: 44, cursor: 'pointer' }} aria-label="Close quotation builder"><X size={18} /></button>
+            </div>
+            {quoteMsg && <div role="alert" style={{ marginTop: 12, padding: '10px 14px', borderRadius: 12, background: 'rgba(36,165,160,0.16)', border: '1px solid rgba(36,165,160,0.45)', color: '#ccfbf1', fontSize: 13, fontWeight: 600 }}>{quoteMsg}</div>}
+            <div className="wfGrid">
+              <label>Prospect / Client<input className="wfInput" value={quoteDraft.customer || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, customer: e.target.value })} /></label>
+              <label>Contact<input className="wfInput" value={quoteDraft.contact || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, contact: e.target.value })} /></label>
+              <label>Site<input className="wfInput" value={quoteDraft.site || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, site: e.target.value })} /></label>
+              <label>Work Order<input className="wfInput" value={quoteDraft.wo_number || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, wo_number: e.target.value })} /></label>
+            </div>
+            <label style={{ display: 'block', marginTop: 10 }}>Problem / Job description<textarea className="wfInput" rows={3} value={quoteDraft.job || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, job: e.target.value })} /></label>
+            <div className="tableScroll" style={{ marginTop: 14 }}>
+              <table className="dataTable wfTable">
+                <thead><tr><th>Description</th><th>Qty</th><th>Unit Price (K)</th><th>Line Total</th><th></th></tr></thead>
+                <tbody>
+                  {quoteItems.length === 0 && <tr><td colSpan={5} style={{ color: '#dbeafe' }}>No line items yet — add from the catalog below.</td></tr>}
+                  {quoteItems.map((it: any, idx: number) => (
+                    <tr key={idx}>
+                      <td><input className="wfInput" value={it.description || ''} onChange={(e) => setQuoteItems(quoteItems.map((x: any, i: number) => i === idx ? { ...x, description: e.target.value } : x))} /></td>
+                      <td><input className="wfInput" type="number" min="1" step="1" value={it.quantity || 1} onChange={(e) => setQuoteItems(quoteItems.map((x: any, i: number) => i === idx ? { ...x, quantity: Number(e.target.value || 1) } : x))} /></td>
+                      <td><input className="wfInput" type="number" min="0" step="0.01" value={it.unit_price || 0} onChange={(e) => setQuoteItems(quoteItems.map((x: any, i: number) => i === idx ? { ...x, unit_price: Number(e.target.value || 0) } : x))} /></td>
+                      <td>{fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}</td>
+                      <td><button type="button" className="glassBtn glassBtnOutline" style={{ padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => setQuoteItems(quoteItems.filter((_: any, i: number) => i !== idx))}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end', marginTop: 12 }}>
+              <label style={{ flex: '1 1 280px' }}>Add from catalog
+                <select className="wfInput" value={quotePick} onChange={(e) => setQuotePick(e.target.value)}>
+                  <option value="">Select a service / product…</option>
+                  {(live.catalog || []).map((c: any) => <option key={c.id} value={c.id}>{c.category} — {c.name} · {fmtK(c.unit_price)} / {c.unit}</option>)}
+                </select>
+              </label>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => { const c = (live.catalog || []).find((x: any) => x.id === quotePick); if (!c) return; setQuoteItems([...quoteItems, { catalog_item_id: c.id, description: c.name, category: c.category, unit: c.unit || 'each', quantity: 1, unit_price: Number(c.unit_price || 0) }]); setQuotePick(''); }}>Add Item</button>
+            </div>
+            <div className="wfTotals">
+              <span>Subtotal: <b>{fmtK(calcItemsTotals(quoteItems).subtotal)}</b></span>
+              <span>VAT (16%): <b>{fmtK(calcItemsTotals(quoteItems).vat)}</b></span>
+              <span>Total: <b>{fmtK(calcItemsTotals(quoteItems).total)}</b></span>
+            </div>
+            <div className="wfActions">
+              <button type="button" className="primaryBtn" onClick={saveQuote} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer' }}>Save Quotation</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => exportQuotePdf(savedQuote || { ...quoteDraft, job: quoteDraft.job }, quoteItems)}>Export PDF</button>
+            </div>
+          </div>
+        </div>
+      )}
       </main>
     </div>
   );

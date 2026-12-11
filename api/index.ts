@@ -302,6 +302,19 @@ async function runMigrations() {
     }
   }
 
+  // Live quotation workflow columns (idempotent)
+  for (const ddl of [
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS quote_number TEXT`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS contact TEXT`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS site TEXT`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS wo_number TEXT`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS subtotal NUMERIC NOT NULL DEFAULT 0`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS vat NUMERIC NOT NULL DEFAULT 0`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS total NUMERIC NOT NULL DEFAULT 0`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS notes TEXT`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS items JSONB`,
+  ]) { try { await neonSql(ddl); } catch (e) { console.error('quote col alter', e); } }
+
   await seedContractClients();
 }
 
@@ -389,6 +402,10 @@ const COLUMN_WHITELISTS: Record<string, string[]> = {
   sf_contract_companies: ['name', 'site', 'address', 'logo', 'active'],
   sf_contract_branches: ['company_id', 'name', 'address', 'contact_person', 'phone', 'email', 'active'],
   sf_guest_enquiries: ['customer_name', 'contact', 'site', 'request', 'source', 'status', 'guest_type', 'company_id', 'branch_id', 'technician', 'resolution_notes', 'response_by'],
+  sf_invoices: ['invoice_number', 'guest_enquiry_id', 'customer_name', 'customer_contact', 'site', 'wo_number', 'status', 'subtotal', 'vat', 'total', 'currency', 'notes'],
+  sf_invoice_items: ['invoice_id', 'catalog_item_id', 'description', 'category', 'unit', 'quantity', 'unit_price', 'line_total'],
+  sf_catalog_items: ['category', 'name', 'code', 'unit', 'unit_price', 'active'],
+  sf_quotes: ['customer', 'job', 'value', 'sent', 'next', 'status', 'quote_number', 'contact', 'site', 'wo_number', 'subtotal', 'vat', 'total', 'notes'],
 };
 
 function safeSetClause(entity: string, body: any): { setClause: string; values: any[] } | null {
@@ -404,6 +421,38 @@ function checkSecret(req: any): boolean {
   const header = req.headers['x-webhook-secret'] || '';
   const query = new URL(req.url || '', `http://localhost`).searchParams.get('secret') || '';
   return header === WEBHOOK_SECRET || query === WEBHOOK_SECRET;
+}
+
+function calcTotals(items: any[]) {
+  const subtotal = items.reduce((sum: number, it: any) => sum + Number(it.quantity || 1) * Number(it.unit_price || 0), 0);
+  const vat = Math.round(subtotal * 0.16 * 100) / 100;
+  return { subtotal: Math.round(subtotal * 100) / 100, vat, total: Math.round((subtotal + vat) * 100) / 100 };
+}
+async function nextDocNumber(prefix: string, table: string): Promise<string> {
+  const yyyy = new Date().getFullYear();
+  for (let a = 0; a < 10; a++) {
+    const cand = `${prefix}-${yyyy}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const ex: any = await neonSql(`SELECT 1 FROM ${table} WHERE ${prefix === 'INV' ? 'invoice_number' : 'quote_number'} = $1`, [cand]);
+    if (!ex || ex.length === 0) return cand;
+  }
+  return `${prefix}-${yyyy}-${Date.now().toString().slice(-6)}`;
+}
+async function matchCatalogForText(text: string) {
+  const t = (text || '').toLowerCase();
+  const rules: Array<[RegExp, string]> = [
+    [/compressor/, 'SVC-COMP'], [/thermostat|freezer/, 'SVC-TSTAT'], [/fan motor|condenser fan/, 'SVC-FAN'],
+    [/gasket|door seal/, 'SVC-GASKET'], [/leak/, 'SVC-LEAK'], [/refrigerant|gas recharge|r404/, 'SVC-R404A'],
+    [/copper|piping|pipe/, 'PROD-CUPIPE'], [/capacitor/, 'PROD-CAP'], [/aircon|air-condition|split.*ac|ac broken|a\/c/, 'SVC-PM-Q'], [/cold room/, 'SVC-LEAK'],
+  ];
+  const codes: string[] = [];
+  for (const [re, code] of rules) if (re.test(t) && !codes.includes(code)) codes.push(code);
+  const picked = codes.length ? codes : ['SVC-LEAK'];
+  const rows: any = await neonSql(`SELECT * FROM sf_catalog_items WHERE code = ANY($1)`, [picked]);
+  const byCode: any = {}; (rows || []).forEach((r: any) => { byCode[r.code] = r; });
+  const out = picked.map((c) => byCode[c]).filter(Boolean);
+  if (out.length) return out;
+  const anySvc: any = await neonSql(`SELECT * FROM sf_catalog_items ORDER BY unit_price ASC LIMIT 1`);
+  return anySvc || [];
 }
 
 export default async function handler(req: any, res: any) {
@@ -1002,7 +1051,66 @@ if (req.method === 'POST' && subPath === '/logout') {
       return;
     }
 
-    // ========== INVOICES ROUTES ==========
+    
+    // ========== GENERATE INVOICE FROM RESOLVED WO ==========
+    if (path === '/api/invoices/generate-from-wo') {
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        let guest: any = null;
+        if (body.guest_enquiry_id) { const [r]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [body.guest_enquiry_id]); guest = r; }
+        if (!guest && body.wo_number) { const [r]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE wo_number = $1`, [body.wo_number]); guest = r; }
+        if (!guest) { res.status(404).json({ error: 'Work order not found' }); return; }
+        const existingInv: any = await neonSql(`SELECT * FROM sf_invoices WHERE wo_number = $1 ORDER BY created_at DESC LIMIT 1`, [guest.wo_number]);
+        if (existingInv && existingInv.length) {
+          const exItems: any = await neonSql(`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC`, [existingInv[0].id]);
+          res.status(200).json({ ok: true, data: { ...existingInv[0], items: exItems }, already_existed: true });
+          return;
+        }
+        let companyName = '';
+        if (guest.company_id) { try { const [c]: any = await neonSql(`SELECT name FROM sf_contract_companies WHERE id = $1`, [guest.company_id]); if (c) companyName = c.name; } catch {} }
+        const customerName = companyName || guest.customer_name || 'Contract Client';
+        const catalog = await matchCatalogForText(`${guest.request || ''} ${guest.customer_name || ''}`);
+        const items = catalog.map((c: any) => ({ catalog_item_id: c.id, description: c.name, category: c.category, unit: c.unit || 'each', quantity: 1, unit_price: Number(c.unit_price || 0) }));
+        const totals = calcTotals(items);
+        const invNo = await nextDocNumber('INV', 'sf_invoices');
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_invoices (invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes) VALUES ($1,$2,$3,$4,$5,$6,'Draft',$7,$8,$9,'ZMW',$10) RETURNING *`,
+          [invNo, guest.id, customerName, guest.contact || null, guest.site || null, guest.wo_number, totals.subtotal, totals.vat, totals.total, (guest.request || '')]
+        );
+        const savedItems: any[] = [];
+        for (const it of items) {
+          const [ir]: any = await neonSql(`INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+            [row.id, it.catalog_item_id, it.description, it.category, it.unit, it.quantity, it.unit_price, it.quantity * it.unit_price]);
+          savedItems.push(ir);
+        }
+        res.status(201).json({ ok: true, data: { ...row, items: savedItems } });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' }); return;
+    }
+
+    // ========== QUOTES (dedicated, catalog-priced) ==========
+    if (path === '/api/quotes' || path === '/api/quotes/') {
+      if (req.method === 'GET') {
+        const rows: any = await neonSql(`SELECT * FROM sf_quotes ORDER BY created_at DESC`);
+        res.status(200).json({ ok: true, data: rows }); return;
+      }
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const items = Array.isArray(body.items) ? body.items : [];
+        const totals = calcTotals(items);
+        const qno = body.quote_number || await nextDocNumber('QT', 'sf_quotes');
+        const jobText = body.job || body.problem || 'Quotation';
+        const [row]: any = await neonSql(
+          `INSERT INTO sf_quotes (customer, job, value, sent, next, status, quote_number, contact, site, wo_number, subtotal, vat, total, notes, items) VALUES ($1,$2,$3,'-','-',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+          [body.customer || body.customer_name || 'Prospect', jobText, totals.total, body.status || 'Awaiting response', qno, body.contact || null, body.site || null, body.wo_number || null, totals.subtotal, totals.vat, totals.total, body.notes || null, JSON.stringify(items)]
+        );
+        res.status(201).json({ ok: true, data: row }); return;
+      }
+      res.status(405).json({ error: 'Method not allowed' }); return;
+    }
+
+    // ========== INVOICES ROUTES ===========
     if (path === '/api/invoices' || path === '/api/invoices/') {
       if (req.method === 'GET') {
         const status = new URL(req.url || '', `http://localhost`).searchParams.get('status');
@@ -1013,7 +1121,11 @@ if (req.method === 'POST' && subPath === '/logout') {
           params.push(status);
         }
         sql += ` ORDER BY created_at DESC`;
-        const rows = await neonSql(sql, params);
+        const rows: any = await neonSql(sql, params);
+        try {
+          const allItems: any = await neonSql(`SELECT * FROM sf_invoice_items ORDER BY created_at ASC`);
+          rows.forEach((r: any) => { r.items = (allItems || []).filter((it: any) => it.invoice_id === r.id); });
+        } catch {}
         res.status(200).json({ ok: true, data: rows });
         return;
       }
@@ -1042,14 +1154,30 @@ if (req.method === 'POST' && subPath === '/logout') {
       }
       if (req.method === 'PUT') {
         const body = req.body || {};
-        const sc = safeSetClause('sf_invoices', body);
-        if (!sc) { res.status(400).json({ error: 'No valid fields to update' }); return; }
-        const [row]: any = await neonSql(
-          `UPDATE sf_invoices SET ${sc.setClause}, updated_at = NOW() WHERE id = $${sc.values.length + 1} RETURNING *`,
-          [...sc.values, id]
-        );
+        const incomingItems = Array.isArray(body.items) ? body.items : null;
+        const cleanBody: any = { ...body }; delete cleanBody.items;
+        if (incomingItems) { const t = calcTotals(incomingItems); cleanBody.subtotal = t.subtotal; cleanBody.vat = t.vat; cleanBody.total = t.total; }
+        const sc = safeSetClause('sf_invoices', cleanBody);
+        if (!sc && !incomingItems) { res.status(400).json({ error: 'No valid fields to update' }); return; }
+        let row: any = null;
+        if (sc) {
+          [row] = await neonSql(`UPDATE sf_invoices SET ${sc.setClause}, updated_at = NOW() WHERE id = $${sc.values.length + 1} RETURNING *`, [...sc.values, id]);
+        } else {
+          [row] = await neonSql(`SELECT * FROM sf_invoices WHERE id = $1`, [id]);
+        }
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
-        res.status(200).json({ ok: true, data: row });
+        if (incomingItems) {
+          await neonSql(`DELETE FROM sf_invoice_items WHERE invoice_id = $1`, [id]);
+          for (const it of incomingItems) {
+            await neonSql(`INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+              [id, it.catalog_item_id || null, it.description || 'Item', it.category || null, it.unit || 'each', Number(it.quantity || 1), Number(it.unit_price || 0), Number(it.quantity || 1) * Number(it.unit_price || 0)]);
+          }
+        }
+        if (cleanBody.status === 'Sent') { try { await neonSql(`UPDATE sf_invoices SET sent_at = COALESCE(sent_at, NOW()) WHERE id = $1`, [id]); } catch {} }
+        if (cleanBody.status === 'Paid') { try { await neonSql(`UPDATE sf_invoices SET paid_at = COALESCE(paid_at, NOW()) WHERE id = $1`, [id]); } catch {} }
+        const [fresh]: any = await neonSql(`SELECT * FROM sf_invoices WHERE id = $1`, [id]);
+        const itemsNow: any = await neonSql(`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC`, [id]);
+        res.status(200).json({ ok: true, data: { ...(fresh || row), items: itemsNow } });
         return;
       }
       if (req.method === 'DELETE') {
