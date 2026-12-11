@@ -325,14 +325,16 @@ async function seedContractClients() {
   const shoprite: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Zambia Retail Cold-Chain (Sample)' LIMIT 1`);
   let shopriteId = shoprite.length > 0 ? shoprite[0].id : null;
   if (!shopriteId) {
-    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Zambia Retail Cold-Chain (Sample)', 'Lusaka', 'Manda Hill, Lusaka') RETURNING id`);
-    shopriteId = row.id;
+    const seedRows: any[] = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Zambia Retail Cold-Chain (Sample)', 'Lusaka', 'Manda Hill, Lusaka') RETURNING id`);
+    const seedRow = Array.isArray(seedRows) && seedRows.length > 0 ? seedRows[0] : undefined;
+    shopriteId = seedRow ? seedRow.id : null;
   }
   const absa: any = await neonSql(`SELECT id FROM sf_contract_companies WHERE name = 'Lusaka Commercial Complex (Sample)' LIMIT 1`);
   let absaId = absa.length > 0 ? absa[0].id : null;
   if (!absaId) {
-    const [row]: any = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Lusaka Commercial Complex (Sample)', 'Lusaka', 'Cairo Road, Lusaka') RETURNING id`);
-    absaId = row.id;
+    const seedRows2: any[] = await neonSql(`INSERT INTO sf_contract_companies (name, site, address) VALUES ('Lusaka Commercial Complex (Sample)', 'Lusaka', 'Cairo Road, Lusaka') RETURNING id`);
+    const seedRow2 = Array.isArray(seedRows2) && seedRows2.length > 0 ? seedRows2[0] : undefined;
+    absaId = seedRow2 ? seedRow2.id : null;
   }
   const branchSeeds = [
     { company_id: shopriteId, name: 'Manda Hill', address: 'Manda Hill Shopping Mall, Great East Road, Lusaka' },
@@ -544,15 +546,18 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
 
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-        const [enquiry]: any = await neonSql(
+        const enquiryRows: any[] = await neonSql(
           `INSERT INTO sf_enquiries (external_id, source, customer, contact, site, request, status, response_mode, response_by, metadata) VALUES ($1,$2,$3,$4,$5,$6,'New',NULL,$7,$8) RETURNING *`,
           [externalId || null, source || 'Website', customer, contact, site || '—', request, responseBy, JSON.stringify(metadata || {})]
         );
-        await neonSql(
-          `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
-          [enquiry.id, customer || 'Unknown', request]
-        );
-        res.status(201).json({ ok: true, enquiry });
+        const enquiry = Array.isArray(enquiryRows) && enquiryRows.length > 0 ? enquiryRows[0] : undefined;
+        if (enquiry && enquiry.id) {
+          await neonSql(
+            `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
+            [enquiry.id, customer || 'Unknown', request]
+          );
+        }
+        res.status(201).json({ ok: true, enquiry: enquiry || { customer, contact, site: site || '—', request, status: 'New' } });
         return;
       }
 
