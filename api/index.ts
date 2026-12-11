@@ -710,7 +710,7 @@ if (req.method === 'POST' && subPath === '/logout') {
       if (req.method === 'POST') {
         const body = req.body || {};
         const customer_name = body.customer_name || body.customer || body.name || '';
-        const contact = body.contact || '';
+        const contact = body.contact || body.phone || body.email || '';
         const site = body.site || '';
         const request = body.request || '';
         const source = body.source || 'Website';
