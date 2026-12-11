@@ -996,3 +996,120 @@ body {
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
 }
+
+/* ============================================================
+   RULE 10 — Multi-device responsiveness (permanent, all routes)
+   Mobile 375-430px / tablet 768-1024px / desktop 1280px+
+   ============================================================ */
+html, body { overflow-x: hidden; max-width: 100%; }
+body * { box-sizing: border-box; }
+img { max-width: 100%; }
+
+/* zero iOS auto-zoom + >=44px touch targets everywhere */
+input, select, textarea { font-size: 16px !important; }
+.siamsPageShell input, .siamsPageShell select, .siamsPageShell textarea,
+.staffShell input, .staffShell select, .staffShell textarea,
+.frontDoor input, .frontDoor select, .frontDoor textarea { font-size: 16px !important; min-height: 44px; }
+.siamsPageShell button, .staffShell button, .frontDoor button { min-height: 44px; }
+.siamsPageShell .categoryChip, .frontDoor .categoryChip { min-height: 44px; }
+.glassBtn, .primaryBtn { min-height: 44px; }
+
+/* touch-scrollable glass tables */
+.tableScroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  scroll-behavior: smooth;
+}
+.staffShell .tableScroll .dataTable { min-width: 600px; }
+.staffShell .dataTable th { white-space: nowrap; }
+.tableScroll::-webkit-scrollbar { height: 6px; }
+.tableScroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 999px; }
+
+/* staff drawer chrome (desktop defaults: hidden) */
+.staffMenuBtn { display: none !important; }
+.staffBackdrop { display: none; }
+
+/* ---- tablet: company cards 2-col, KPI 2-col ---- */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .siamsPageShell .companyGrid { grid-template-columns: repeat(2, 1fr); }
+  .staffShell .statsGrid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ---- <=900px: staff sidebar becomes Liquid Glass slide-over drawer ---- */
+@media (max-width: 900px) {
+  .staffShell { grid-template-columns: 1fr !important; }
+  .staffShell .staffSidebar {
+    position: fixed !important;
+    top: 0; left: 0;
+    width: 280px; max-width: 85vw;
+    height: 100dvh;
+    z-index: 70 !important;
+    transform: translateX(-105%);
+    transition: transform 0.28s ease;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: rgba(10, 16, 30, 0.82) !important;
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5);
+  }
+  .staffShell .staffSidebar.open { transform: translateX(0); }
+  .staffMenuBtn {
+    display: inline-flex !important;
+    align-items: center; gap: 8px;
+    min-height: 44px; min-width: 44px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    font: 600 14px 'IBM Plex Sans', Arial, sans-serif;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+  .staffBackdrop {
+    display: block;
+    position: fixed; inset: 0;
+    z-index: 65;
+    background: rgba(3, 6, 12, 0.62);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .staffShell .staffMain { padding: 20px 16px 32px !important; width: 100%; min-width: 0; }
+  .staffShell .staffSidebar button { min-height: 44px; }
+}
+
+/* ---- <=640px: phones — tighter padding, fluid hero, 1-col grids ---- */
+@media (max-width: 640px) {
+  .routePage.siamsPageShell,
+  .frontDoor.siamsPageShell { padding: 20px 12px 48px !important; }
+  .siamsPageShell .liquidHeroCard { padding: 20px 16px !important; margin-bottom: 16px !important; }
+  .siamsPageShell .glass,
+  .siamsPageShell .glassCardCompact,
+  .siamsPageShell .glassLg,
+  .siamsPageShell .loginCard { padding: 20px 16px !important; }
+  .siamsPageShell .siamsHeroTitle,
+  .siamsPageShell .liquidHeroCard .heroHeadlineTile h1,
+  .siamsPageShell .liquidHeroCard .frontDoorTitle {
+    font-size: clamp(1.35rem, 5.5vw, 2rem) !important;
+    line-height: 1.2 !important;
+    overflow-wrap: break-word;
+  }
+  .siamsPageShell .siamsHeroSub { font-size: clamp(0.95rem, 4vw, 1.15rem) !important; overflow-wrap: break-word; }
+  .siamsPageShell .companyGrid { grid-template-columns: 1fr; }
+  .siamsPageShell .brandLockup { flex-wrap: wrap; justify-content: center; text-align: center; gap: 10px; }
+  .siamsPageShell .brandText { align-items: center; }
+  .staffShell .statsGrid { grid-template-columns: repeat(2, 1fr); }
+  .staffShell .staffHeader { flex-wrap: wrap; }
+  .staffShell .staffModalCard { width: calc(100vw - 24px) !important; max-width: calc(100vw - 24px) !important; padding: 20px 16px !important; max-height: 92dvh; overflow-y: auto; }
+  .staffShell .glassCardCompact { padding: 20px 16px !important; }
+}
+
+/* ---- <=380px: KPI cards single column ---- */
+@media (max-width: 380px) {
+  .staffShell .statsGrid { grid-template-columns: 1fr; }
+}

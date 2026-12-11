@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
+import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
 import { loginAuth, API, apiGet } from './api';
 
 // ============================================================
@@ -384,6 +384,7 @@ function StaffPage() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [tab, setTab] = useState('Dashboard');
+  const [navOpen, setNavOpen] = useState(false);
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [modal, setModal] = useState(false);
   const [live, setLive] = useState<any>({ guest: [], enquiries: [], quotes: [], invoices: [], catalog: [], companies: [], customers: [], equipment: [] });
@@ -502,6 +503,7 @@ function StaffPage() {
   ].sort((a: any, b: any) => new Date(b.t || 0).getTime() - new Date(a.t || 0).getTime()).slice(0, 8);
 
   const liveTable = (heads: string[], rows: any[][], emptyMsg: string) => (
+    <div className="tableScroll">
     <table className="dataTable">
       <thead><tr>{heads.map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>
@@ -510,6 +512,7 @@ function StaffPage() {
           : rows.map((r, i) => <tr key={i}>{r.map((c: any, j: number) => <td key={j}>{c}</td>)}</tr>)}
       </tbody>
     </table>
+    </div>
   );
 
   let tabContent: React.ReactNode;
@@ -689,7 +692,8 @@ function StaffPage() {
   return (
     <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto', background: '#050912' }}>
       <div className="staffWallpaper" aria-hidden="true" />
-      <aside className="staffSidebar" style={{
+      {navOpen && <div className="staffBackdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+      <aside className={'staffSidebar' + (navOpen ? ' open' : '')} style={{
         background: 'rgba(10, 16, 30, 0.65)',
         backdropFilter: 'blur(28px) saturate(185%)',
         WebkitBackdropFilter: 'blur(28px) saturate(185%)',
@@ -712,7 +716,7 @@ function StaffPage() {
         </div>
         <div className="staffNav" style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
           {nav.map(item => (
-            <button key={item.name} onClick={() => setTab(item.name)} style={{
+            <button key={item.name} onClick={() => { setTab(item.name); setNavOpen(false); }} style={{
               width: '100%', display: 'flex', alignItems: 'center', gap: 10,
               padding: 10, borderRadius: 12, border: 'none',
               background: tab === item.name ? 'rgba(45, 109, 170, 0.35)' : 'rgba(255, 255, 255, 0.04)',
@@ -735,6 +739,9 @@ function StaffPage() {
       </aside>
       <main className="staffMain" style={{ padding: 32, overflowY: 'auto' }}>
         <header className="staffHeader" style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
+          <button type="button" className="staffMenuBtn" aria-label="Open navigation menu" aria-expanded={navOpen} onClick={() => setNavOpen(v => !v)}>
+            <Menu size={20} /> Menu
+          </button>
           <div>
             <h1 style={{ margin: '0 0 4px', fontSize: 20, color: '#ffffff' }}>{tab}</h1>
             <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
@@ -755,7 +762,7 @@ function StaffPage() {
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'rgba(8, 29, 50, 0.30)'
           }} onMouseDown={() => setModal(false)}>
-            <div className="glass" style={{ padding: 32, borderRadius: 22, maxWidth: 450, width: '90%', background: 'linear-gradient(145deg, rgba(255,255,255,0.12) 0%, rgba(8,14,26,0.72) 100%)', backdropFilter: 'blur(26px) saturate(185%)', WebkitBackdropFilter: 'blur(26px) saturate(185%)', border: '1px solid rgba(255,255,255,0.24)', color: '#ffffff' }} onMouseDown={e => e.stopPropagation()}>
+            <div className="glass staffModalCard" style={{ padding: 32, borderRadius: 22, maxWidth: 450, width: '90%', background: 'linear-gradient(145deg, rgba(255,255,255,0.12) 0%, rgba(8,14,26,0.72) 100%)', backdropFilter: 'blur(26px) saturate(185%)', WebkitBackdropFilter: 'blur(26px) saturate(185%)', border: '1px solid rgba(255,255,255,0.24)', color: '#ffffff' }} onMouseDown={e => e.stopPropagation()}>
               <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ float: 'right', fontSize: '13px', padding: '6px 12px' }}><X size={16} /></button>
               <h2 style={{ margin: '0 0 8px', color: '#ffffff' }}>Add a new customer job</h2>
               <p style={{ color: '#dbeafe', margin: '0 0 20px' }}>Quick entry — production records feed the live Neon-backed workflows.</p>
