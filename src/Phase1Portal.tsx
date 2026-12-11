@@ -208,7 +208,7 @@ export function FrontDoorPortal({
   };
 
   return (
-    <section className="frontDoor">
+    <section className="frontDoor" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', padding: '32px 20px 64px', boxSizing: 'border-box' }}>
       {showLogin && (
         <div className="frontDoorLoginWrap">
           <button className="backToPortal" onClick={() => setShowLogin(false)}>

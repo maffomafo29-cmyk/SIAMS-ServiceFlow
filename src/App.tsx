@@ -135,7 +135,7 @@ function PublicPage() {
   };
 
   return (
-    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
@@ -307,7 +307,7 @@ function ClientsPage() {
   const displayCompanies = loading ? DEFAULT_COMPANIES : companies;
 
   return (
-    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
@@ -530,7 +530,7 @@ function StaffPage() {
 
   if (!loggedIn) {
     return (
-      <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "32px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto", alignSelf: "center" }}>
           <div className="routeHeader staffLoginHeader siamsHero">
             <LogoLockup subtitle />
