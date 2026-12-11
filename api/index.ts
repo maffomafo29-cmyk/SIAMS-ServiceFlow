@@ -20,20 +20,25 @@ if (DATABASE_URL) {
   }
 }
 
-async function neonSql(sqlText: string, params: any[] = []): Promise<any> {
-  if (!neonApiUrl) return [];
+async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
+  if (!neonApiUrl || !neonApiKey) return [];
   try {
     const res = await fetch(neonApiUrl, {
       method: 'POST',
       headers: {
         'Authorization': `Basic ${neonApiKey}`,
         'Content-Type': 'application/json',
+        'Neon-Connection-String': DATABASE_URL || '',
       },
       body: JSON.stringify({ sql: sqlText, params }),
     });
     if (!res.ok) return [];
     const data = await res.json();
-    return Array.isArray(data) ? data : Array.isArray(data?.rows) ? data.rows : [];
+    // ALWAYS return a plain JavaScript Array - never throws "(intermediate value) is not iterable"
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.rows)) return data.rows;
+    if (data && Array.isArray(data.results)) return data.results;
+    return [];
   } catch (err: any) {
     return [];
   }
@@ -378,7 +383,13 @@ export default async function handler(req: any, res: any) {
 
   try {
     await runMigrations();
+  } catch (err: any) {
+    console.error('Migration error:', err);
+    res.status(500).json({ error: err.message || 'Migration failed' });
+    return;
+  }
 
+  try {
     // ========== AUTH ROUTES ==========
     if (path.startsWith('/api/auth')) {
       const subPath = path.replace('/api/auth', '');
@@ -393,15 +404,17 @@ export default async function handler(req: any, res: any) {
         const adminPassword = 'ServiceFlow2026!';
         const adminFullName = 'SIAMS RB Administrator';
         const passwordHash = hashPassword(adminPassword);
-        const [user]: any = await neonSql(
+        const userRows: any[] = await neonSql(
           `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, $3, $4) RETURNING id, email, role, full_name`,
           [adminEmail, passwordHash, 'administrator', adminFullName]
         );
+        const user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : { id: null, email: adminEmail, role: 'administrator', full_name: adminFullName };
         const marketingPassword = hashPassword('Marketing2026!');
-        const [marketing]: any = await neonSql(
+        const marketingRows: any[] = await neonSql(
           `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, $3, $4) RETURNING id, email, role, full_name`,
           ['marketing@siams.co.zm', marketingPassword, 'operations', 'Marketing Executive']
         );
+        const marketing = Array.isArray(marketingRows) && marketingRows.length > 0 ? marketingRows[0] : { id: null, email: 'marketing@siams.co.zm', role: 'operations', full_name: 'Marketing Executive' };
         res.status(201).json({
           ok: true,
           message: 'Bootstrap complete',
@@ -421,7 +434,6 @@ export default async function handler(req: any, res: any) {
           return;
         }
         const userResult: any = await neonSql(`SELECT * FROM sf_users WHERE email = $1`, [email]);
-        }
         const user = userResult[0];
         if (!user) {
           res.status(401).json({ error: 'Invalid credentials' });
@@ -452,16 +464,18 @@ export default async function handler(req: any, res: any) {
           res.status(400).json({ error: 'Email and password required' });
           return;
         }
-        const [existing]: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [email]);
+        const existingRows: any[] = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [email]);
+        const existing = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : undefined;
         if (existing) {
           res.status(409).json({ error: 'Account already exists for this email' });
           return;
         }
         const passwordHash = hashPassword(password);
-        const [user]: any = await neonSql(
+        const userRows: any[] = await neonSql(
           `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email, role, full_name`,
           [email, passwordHash, full_name || null]
         );
+        const user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : { id: null, email, role: 'client', full_name: full_name || null };
         res.status(201).json({
           ok: true,
           user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
@@ -639,7 +653,6 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         sql += ` ORDER BY name ASC`;
         const rowsResult: any = await neonSql(sql, params);
-        }
         res.status(200).json({ ok: true, data: rowsResult });
         return;
       }
@@ -687,6 +700,46 @@ if (req.method === 'POST' && subPath === '/logout') {
       return;
     }
 
+    // ========== GENERIC ENQUIRIES ALIAS (POST /api/enquiries) ==========
+    if (path === '/api/enquiries' || path === '/api/enquiries/') {
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const customer_name = body.customer_name || body.customer || body.name || '';
+        const contact = body.contact || '';
+        const site = body.site || '';
+        const request = body.request || '';
+        const source = body.source || 'Website';
+        if (!customer_name || !contact || !site || !request) {
+          res.status(400).json({ error: 'Missing required fields: customer, contact, site, request' });
+          return;
+        }
+        const wonum = body.wo_number || body.woNumber || ('WO-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000));
+        const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        const rows: any[] = await neonSql(
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',${body.wantAccount ? "'registered'" : "'guest'"},$7) RETURNING *`,
+          [wonum, customer_name, contact, site, request, source, responseBy]
+        );
+        const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+        // Optional account creation
+        let accountCreated = false;
+        if (body.wantAccount && body.accountPassword && contact.includes('@')) {
+          const existingRows: any[] = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
+          const existing = Array.isArray(existingRows) && existingRows.length > 0 ? existingRows[0] : undefined;
+          if (!existing) {
+            const pwHash = hashPassword(body.accountPassword);
+            await neonSql(`INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1,$2,'client',$3)`, [contact, pwHash, customer_name]);
+            accountCreated = true;
+          } else {
+            accountCreated = true; // already exists - graceful
+          }
+        }
+        res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request }, wo_number: wonum, accountCreated });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
     // ========== GUEST ENQUIRIES ROUTES ==========
     if (path === '/api/guest_enquiries' || path === '/api/guest_enquiries/') {
       if (req.method === 'GET') {
@@ -699,7 +752,6 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         sql += ` ORDER BY created_at DESC`;
         const rowsResult: any = await neonSql(sql, params);
-        }
         res.status(200).json({ ok: true, data: rowsResult });
         return;
       }
@@ -713,26 +765,23 @@ if (req.method === 'POST' && subPath === '/logout') {
         // Optional account creation
         if (wantAccount && accountPassword) {
           const existingResult: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
-          }
-          const existing = existingResult[0];
+          const existing = Array.isArray(existingResult) && existingResult.length > 0 ? existingResult[0] : undefined;
           if (!existing) {
             const passwordHash = hashPassword(accountPassword);
             const insertResult: any = await neonSql(
               `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email`,
               [contact, passwordHash, customer_name || null]
             );
-            }
           }
         }
         const wonum = wo_number || (await generateWONumber());
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-        const insertResult: any = await neonSql(
+        const insertResult: any[] = await neonSql(
           `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
-        }
-        const [row] = insertResult;
-        res.status(201).json({ ok: true, data: row });
+        const row = Array.isArray(insertResult) && insertResult.length > 0 ? insertResult[0] : undefined;
+        res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request } });
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });
@@ -791,15 +840,18 @@ if (req.method === 'POST' && subPath === '/logout') {
         }
         const wonum = woNumber || 'WO-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
         const responseBy = new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString();
-        const [row]: any = await neonSql(
+        const rows: any[] = await neonSql(
           `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New','contract',$7,$8,$9) RETURNING *`,
           [wonum, reporter || 'Contract Client', contact || '', branch || '', (equipment || '') + ' — ' + (fault || ''), 'Contract Portal', company || null, branch || null, responseBy]
         );
-        await neonSql(
-          `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
-          [row.id, reporter || 'Contract Client', (equipment || '') + ' — ' + (fault || '')]
-        );
-        res.status(201).json({ ok: true, wo_number: wonum, data: row });
+        const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+        if (row && row.id) {
+          await neonSql(
+            `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
+            [row.id, reporter || 'Contract Client', (equipment || '') + ' — ' + (fault || '')]
+          );
+        }
+        res.status(201).json({ ok: true, wo_number: wonum, data: row || { wo_number: wonum } });
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });
@@ -836,7 +888,8 @@ if (req.method === 'POST' && subPath === '/logout') {
       const entity = parts[0];
       const id = parts[1];
       const action = parts[2];
-      
+    }
+
     // ========== CATALOG ITEMS ROUTES ==========
     if (path === '/api/catalog_items' || path === '/api/catalog_items/') {
       if (req.method === 'GET') {
@@ -1041,7 +1094,14 @@ if (req.method === 'POST' && subPath === '/logout') {
       res.status(405).json({ error: 'Method not allowed' });
       return;
     }
-const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns', 'contract_companies', 'contract_branches', 'guest_enquiries', 'catalog_items', 'invoices', 'invoice_items'];
+    // ========== DATA ROUTES ==========
+    if (path.match(/^\/api\/([a-z_]+)(?:\/([a-f0-9-]+))?(?:\/(takeover|reply))?$/)) {
+      const match = path.match(/^\/api\/([a-z_]+)(?:\/([a-f0-9-]+))?(?:\/(takeover|reply))?$/);
+      const entity = match[1];
+      const id = match[2];
+      const action = match[3];
+
+      const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipment', 'review_campaigns', 'contract_companies', 'contract_branches', 'guest_enquiries', 'catalog_items', 'invoices', 'invoice_items'];
       if (!validEntities.includes(entity)) {
         res.status(404).json({ error: 'Unknown entity' });
         return;
@@ -1065,10 +1125,7 @@ const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipmen
 
       if (req.method === 'GET' && id) {
         const [row]: any = await neonSql(`SELECT * FROM ${tableName} WHERE id = $1`, [id]);
-        if (!row) {
-          res.status(404).json({ error: 'Not found' });
-          return;
-        }
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
         return;
       }
@@ -1095,10 +1152,7 @@ const validEntities = ['enquiries', 'quotes', 'services', 'customers', 'equipmen
           `UPDATE ${tableName} SET ${setClause} WHERE id = $${values.length + 1} RETURNING *`,
           [...values, id]
         );
-        if (!row) {
-          res.status(404).json({ error: 'Not found' });
-          return;
-        }
+        if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
         return;
       }

@@ -662,3 +662,21 @@ body {
 .shell, aside, .nav, .settings, .sidecard, main, header, .stats, .grid, .panel, .panelhead, .tablewrap, .badge, .statIcon, .refTools, .refHero, .refKpis, .refWork, .refCard, .refAct, .module, .modulehero, .live, .logrow, .notice, .mark, .eyebrow, .primary, .outline, .icon {
   display: none !important;
 }
+
+/* ============================================================
+   CLICK SAFETY — no glass pseudo-element ever blocks form input
+   ============================================================ */
+.glassCard::before, .glassCard::after,
+.glassCardCompact::before, .glassCardCompact::after,
+.glass::before, .glass::after {
+  pointer-events: none !important;
+}
+.glassCard *, .glassCardCompact *, .glass * { pointer-events: auto; }
+.glassCard input, .glassCard button, .glassCard label, .glassCard select, .glassCard textarea,
+.glassCardCompact input, .glassCardCompact button, .glassCardCompact label {
+  position: relative;
+  z-index: 5;
+}
+.accountCheckbox { cursor: pointer; position: relative; z-index: 5; pointer-events: auto; }
+.accountCheckbox input[type="checkbox"] { cursor: pointer; pointer-events: auto; }
+
