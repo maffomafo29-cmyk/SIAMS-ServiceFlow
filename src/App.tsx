@@ -489,15 +489,26 @@ function StaffPage() {
     const t = r?.created_at ? new Date(r.created_at) : null;
     return t && !isNaN(t.getTime()) ? t.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
   };
-  const allEnquiries = [...(live.guest || []), ...(live.enquiries || [])];
-  const unresolvedList = allEnquiries.filter((r: any) => UNRESOLVED.includes(r.status) || (r.status !== 'Resolved' && r.status !== 'Closed'));
-  const resolvedList = allEnquiries.filter((r: any) => r.status === 'Resolved' || r.status === 'Closed');
+  // STRICT SEPARATION: prospect enquiries (/, external channels) vs contract-client fault tickets (/clients portal)
+  const isContractFault = (r: any) => r?.guest_type === 'contract' || r?.source === 'Contract Portal';
+  const isClosedRow = (r: any) => r?.status === 'Resolved' || r?.status === 'Closed';
+  const contractRows = (live.guest || []).filter(isContractFault);
+  const prospectEnquiries = [
+    ...(live.guest || []).filter((r: any) => !isContractFault(r)),
+    ...(live.enquiries || []),
+  ];
+  const openProspects = prospectEnquiries.filter((r: any) => !isClosedRow(r));
+  const allEnquiries = [...prospectEnquiries, ...contractRows];
+  const unresolvedList = contractRows.filter((r: any) => !isClosedRow(r));
+  const resolvedList = contractRows.filter(isClosedRow);
+  const contractClientLabel = (r: any) => [r?.company_id, r?.site, r?.customer_name].filter(Boolean).join(' · ') || rowName(r);
   const pendingQuotes = (live.quotes || []).filter((r: any) => !['Accepted', 'Converted', 'Declined', 'Expired'].includes(r.status));
   const invoicesAwaiting = (live.invoices || []).filter((r: any) => ['Pending Payment', 'Sent', 'Awaiting Payment', 'Overdue', 'Unpaid'].includes(r.status));
-  const urgentCount = allEnquiries.filter((r: any) => r.status === 'New').length;
+  const urgentCount = prospectEnquiries.filter((r: any) => r.status === 'New').length;
   const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
   const recentRows = [
-    ...allEnquiries.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.request || r.wo_number || 'Enquiry received', client: rowName(r), status: rowStatus(r) })),
+    ...prospectEnquiries.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Prospect enquiry — ' + (r.request || r.wo_number || 'Enquiry received'), client: rowName(r), status: rowStatus(r) })),
+    ...contractRows.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Contract fault — ' + (r.request || r.wo_number || 'Fault filed'), client: contractClientLabel(r), status: rowStatus(r) })),
     ...(live.quotes || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.job || r.description || ('Quotation ' + (r.id || '')), client: rowName(r), status: rowStatus(r) })),
     ...(live.invoices || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Invoice ' + (r.invoice_number || ''), client: rowName(r), status: rowStatus(r) })),
   ].sort((a: any, b: any) => new Date(b.t || 0).getTime() - new Date(a.t || 0).getTime()).slice(0, 8);
@@ -524,8 +535,8 @@ function StaffPage() {
             <div className="statCard">
               <div className="statIcon"><Smartphone size={18} /></div>
               <span className="statLabel">Open Enquiries</span>
-              <span className="statValue">{liveLoading ? '…' : allEnquiries.length}</span>
-              <span className="statNote">{urgentCount} new</span>
+              <span className="statValue">{liveLoading ? '…' : openProspects.length}</span>
+              <span className="statNote">{urgentCount} new prospects</span>
             </div>
             <div className="statCard">
               <div className="statIcon"><AlertTriangle size={18} /></div>
@@ -558,10 +569,10 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Guest vs. signed-up enquiries with 5-minute response timers and PDF export from the enquiry board.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
           {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status'],
-            allEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type || r.source || 'Guest', <span key="s" className="statNote">{rowStatus(r)}</span>]),
-            'No enquiries yet — submissions from / and /clients appear here automatically.')}
+            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>]),
+            'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
       break;
@@ -569,10 +580,10 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Unresolved Issues</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Open work orders with Days Open badges. Individual &amp; consolidated PDFs are generated from these records.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract-client fault tickets only (/clients portal): company · branch · reporter, WO number, Days Open badges, individual &amp; consolidated SIAMS RB PDFs.</p>
           {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status'],
-            unresolvedList.map((r: any) => [r.wo_number || '—', rowName(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r)]),
-            'No unresolved issues — everything is resolved.')}
+            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r)]),
+            'No unresolved contract issues — everything is resolved.')}
         </div>
       );
       break;
@@ -580,10 +591,10 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed work orders — consolidated PDF plus one-click invoice generation.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
           {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', rowName(r), r.technician || '—', rowStatus(r), <button key="g" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>]),
-            'No resolved issues yet.')}
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <button key="g" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} onClick={() => setTab('Invoices')}>Generate Invoice</button>]),
+            'No resolved contract issues yet.')}
         </div>
       );
       break;

@@ -788,13 +788,16 @@ if (req.method === 'POST' && subPath === '/logout') {
     // ========== GUEST ENQUIRIES ROUTES ==========
     if (path === '/api/guest_enquiries' || path === '/api/guest_enquiries/') {
       if (req.method === 'GET') {
-        const status = new URL(req.url || '', `http://localhost`).searchParams.get('status');
+        const sp = new URL(req.url || '', `http://localhost`).searchParams;
+        const status = sp.get('status');
+        const type = sp.get('type'); // 'contract' = /clients fault tickets; 'prospect' = / + external leads
         let sql = `SELECT * FROM sf_guest_enquiries`;
         const params: any[] = [];
-        if (status) {
-          sql += ` WHERE status = $1`;
-          params.push(status);
-        }
+        const conds: string[] = [];
+        if (status) { params.push(status); conds.push(`status = $${params.length}`); }
+        if (type === 'contract') conds.push(`guest_type = 'contract'`);
+        if (type === 'prospect') conds.push(`guest_type <> 'contract'`);
+        if (conds.length) sql += ` WHERE ` + conds.join(' AND ');
         sql += ` ORDER BY created_at DESC`;
         const rowsResult: any = await neonSql(sql, params);
         res.status(200).json({ ok: true, data: rowsResult });
@@ -1119,14 +1122,18 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path === '/api/cron/daily-briefing') {
       if (req.method === 'POST' || req.method === 'GET') {
         try {
-          const unresolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted') ORDER BY created_at ASC`);
-          const resolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE status = 'Resolved' ORDER BY resolved_at DESC`);
+          const unresolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE guest_type = 'contract' AND status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted') ORDER BY created_at ASC`);
+          const resolved = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE guest_type = 'contract' AND status = 'Resolved' ORDER BY resolved_at DESC`);
           const invoices = await neonSql(`SELECT * FROM sf_invoices ORDER BY created_at DESC`);
           const overdue5 = unresolved.filter((e: any) => e.created_at && Date.now() - new Date(e.created_at).getTime() > 5 * 24 * 60 * 60 * 1000);
           const sentInv = invoices.filter((i: any) => i.status === 'Sent');
           const pendingInv = invoices.filter((i: any) => i.status === 'Pending Payment');
+          const prospectGuest: any = await neonSql(`SELECT COUNT(*)::int AS c FROM sf_guest_enquiries WHERE guest_type <> 'contract' AND status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted','Open','Pending')`);
+          const prospectExt: any = await neonSql(`SELECT COUNT(*)::int AS c FROM sf_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted','Open','Pending')`);
+          const prospectOpen = Number((prospectGuest[0] && prospectGuest[0].c) || 0) + Number((prospectExt[0] && prospectExt[0].c) || 0);
           const briefing = {
             generated_at: new Date().toISOString(),
+            prospect_open_count: prospectOpen,
             unresolved_count: unresolved.length,
             unresolved_overdue_5days: overdue5.length,
             overdue_items: overdue5.map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, days_open: Math.floor((Date.now() - new Date(e.created_at).getTime()) / 86400000) })),
