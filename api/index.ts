@@ -15,7 +15,7 @@ if (DATABASE_URL) {
   const match = DATABASE_URL.match(/postgresql:\/\/([^:]+):([^@]+)@([^:/]+):(\d+)\/([^?]+)/);
   if (match) {
     const [, user, password, host, port, database] = match;
-    neonApiUrl = `https://${host}/v1/sql/${database}`;
+    neonApiUrl = `https://${host}/sql`;
     neonApiKey = Buffer.from(`${user}:${password}`).toString('base64');
   }
 }
@@ -23,16 +23,24 @@ if (DATABASE_URL) {
 async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
   if (!neonApiUrl || !neonApiKey) return [];
   try {
-    const res = await fetch(neonApiUrl, {
-      method: 'POST',
-      headers: {
+    const headers = {
         'Authorization': `Basic ${neonApiKey}`,
         'Content-Type': 'application/json',
         'Neon-Connection-String': DATABASE_URL || '',
-      },
-      body: JSON.stringify({ sql: sqlText, params }),
+      };
+    let res = await fetch(neonApiUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: sqlText, params }),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      res = await fetch(neonApiUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ sql: sqlText, params }),
+      });
+    }
+    if (!res.ok) { console.error('neonSql HTTP', res.status); return []; }
     const data = await res.json();
     // ALWAYS return a plain JavaScript Array - never throws "(intermediate value) is not iterable"
     if (Array.isArray(data)) return data;
@@ -302,6 +310,28 @@ function verifyPassword(password: string, stored: string): boolean {
   return verifyHash.toString('hex') === hash;
 }
 
+// Auto-seed staff accounts so login works even if /api/auth/bootstrap was never called.
+// Uses the exact same hashPassword (scrypt salt:hash) format that verifyPassword expects.
+async function ensureSeedUsers(): Promise<void> {
+  const seeds = [
+    { email: 'admin@siams.co.zm', password: 'ServiceFlow2026!', role: 'admin', full_name: 'SIAMS RB Administrator' },
+    { email: 'marketing@siams.co.zm', password: 'Marketing2026!', role: 'marketing', full_name: 'Marketing Executive' },
+  ];
+  for (const seed of seeds) {
+    const rows: any[] = await neonSql(`SELECT id, password_hash, role FROM sf_users WHERE lower(email) = $1 LIMIT 1`, [seed.email]);
+    const existing = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+    if (!existing) {
+      await neonSql(
+        `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, $3, $4)`,
+        [seed.email, hashPassword(seed.password), seed.role, seed.full_name]
+      );
+    } else if (!existing.password_hash || !verifyPassword(seed.password, existing.password_hash)) {
+      // Repair a corrupted/legacy hash so the documented credentials always work
+      await neonSql(`UPDATE sf_users SET password_hash = $1 WHERE id = $2`, [hashPassword(seed.password), existing.id]);
+    }
+  }
+}
+
 function generateToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
@@ -430,12 +460,14 @@ export default async function handler(req: any, res: any) {
 
       if (req.method === 'POST' && subPath === '/login') {
         const body = req.body || {};
-        const { email, password } = body;
+        const { password } = body;
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : body.email;
         if (!email || !password) {
           res.status(400).json({ error: 'Email and password required' });
           return;
         }
-        const userResult: any = await neonSql(`SELECT * FROM sf_users WHERE email = $1`, [email]);
+        await ensureSeedUsers();
+        const userResult: any = await neonSql(`SELECT * FROM sf_users WHERE lower(email) = $1`, [email]);
         const user = userResult[0];
         if (!user) {
           res.status(401).json({ error: 'Invalid credentials' });

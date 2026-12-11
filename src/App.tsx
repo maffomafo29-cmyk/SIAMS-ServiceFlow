@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed } from 'lucide-react';
 import { loginAuth, API } from './api';
 
 // ============================================================
@@ -135,8 +135,8 @@ function PublicPage() {
   };
 
   return (
-    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
-      <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto" }}>
+    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
@@ -200,7 +200,7 @@ function PublicPage() {
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input className="glassInput" type={showSignupPassword ? 'text' : 'password'} name="password" placeholder="Choose a password" required onChange={handleChange} style={{ paddingRight: 34 }} />
                   <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
-                    {showSignupPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showSignupPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
@@ -307,8 +307,8 @@ function ClientsPage() {
   const displayCompanies = loading ? DEFAULT_COMPANIES : companies;
 
   return (
-    <div className="routePage siamsPageShell routeContainerClients" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
-      <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto" }}>
+    <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+      <div className="routeContainer routeContainerClients" style={{ width: "100%", maxWidth: "960px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero">
           <LogoLockup subtitle />
           <div className="routeEyebrow">Contract Client Portal</div>
@@ -512,8 +512,8 @@ function StaffPage() {
 
   if (!loggedIn) {
     return (
-      <div className="routePage siamsPageShell routeContainerStaff" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box" }}>
-        <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto" }}>
+      <div className="routePage siamsPageShell" style={{ minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 20px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
+        <div className="routeContainer routeContainerStaff" style={{ width: "100%", maxWidth: "460px", margin: "0 auto", alignSelf: "center" }}>
           <div className="routeHeader staffLoginHeader siamsHero">
             <LogoLockup subtitle />
             <div className="routeEyebrow">SIAMS RB Internal Staff</div>
@@ -532,7 +532,7 @@ function StaffPage() {
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input className="glassInput" type={showStaffPassword ? 'text' : 'password'} name="password" placeholder="••••••••" required autoComplete="current-password" style={{ paddingRight: 34 }} />
                   <button type="button" onClick={() => setShowStaffPassword(!showStaffPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
-                    {showStaffPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showStaffPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>

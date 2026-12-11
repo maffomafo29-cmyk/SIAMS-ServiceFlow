@@ -1,5 +1,5 @@
 import {useState, useEffect} from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeClosed } from 'lucide-react';
 import {
   getContractCompanies, getContractBranches, getGuestEnquiries,
   createGuestEnquiry, resolveGuestEnquiry, checkDuplicateGuestEnquiry,
@@ -226,7 +226,7 @@ export function FrontDoorPortal({
                 <div style={{ position: 'relative', width: '100%' }}>
                   <input type={showLoginPassword ? 'text' : 'password'} value={loginPass} onChange={(e) => setLoginPass(e.target.value)} placeholder="Enter your password" style={{ paddingRight: 34 }} />
                   <button type="button" onClick={() => setShowLoginPassword(!showLoginPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
-                    {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showLoginPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </label>
@@ -304,7 +304,7 @@ export function FrontDoorPortal({
                         <div style={{ position: 'relative', width: '100%' }}>
                           <input type={showAccountPassword ? 'text' : 'password'} value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} placeholder="Choose a password" className="glassInput" style={{ paddingRight: 34 }} />
                           <button type="button" onClick={() => setShowAccountPassword(!showAccountPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
-                            {showAccountPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                            {showAccountPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                           </button>
                         </div>
                       </div>
