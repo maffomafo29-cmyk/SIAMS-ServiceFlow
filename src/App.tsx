@@ -617,8 +617,8 @@ function StaffPage() {
       <main className="staffMain" style={{ padding: 32, overflowY: 'auto' }}>
         <header className="staffHeader" style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
           <div>
-            <h1 style={{ margin: '0 0 4px', fontSize: 20, color: '#0f172a' }}>{tab}</h1>
-            <p style={{ color: '#1e293b', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
+            <h1 style={{ margin: '0 0 4px', fontSize: 20, color: '#ffffff' }}>{tab}</h1>
+            <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
           </div>
           <div className="staffActions" style={{ display: 'flex', gap: 10 }}>
             <button className="iconBtn" onClick={() => setModal(true)} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.55)', color: '#0b1726', border: '1px solid rgba(255,255,255,0.75)', cursor: 'pointer' }}>
