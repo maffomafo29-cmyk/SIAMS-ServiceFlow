@@ -549,7 +549,7 @@ export function StaffEnquiryBoard({
                     >
                       Resolve
                     </button>
-                    <button className="outline" onClick={() => openBrandedPdf({ title: 'Work Order', docType: 'Individual Work Order PDF', refNo: g.woNumber, client: g.customerName, clientLabel: 'Client / Contract Client', site: g.site, contact: g.contact, status: g.status, created: formatDate(g.receivedAt), section: 'Work Orders', problem: g.request, extraRows: [['Company', companyName], ['Branch / Site', branchName], ['Days Open', String(days) + 'd']] })}>Export PDF</button>
+                    <button className="outline" onClick={() => openBrandedPdf({ title: 'Work Order', docType: 'Individual Work Order PDF', refNo: g.woNumber, client: g.customerName, clientLabel: 'Client / Contract Client', site: g.site, contact: g.contact, status: g.status, created: formatDate(g.receivedAt), section: 'Work Orders', problem: g.request, extraRows: [['Company', companyName], ['Branch / Site', branchName], ['Days Open', String(days) + 'd']] })}>View PDF</button>
                   </div>
                   {resolveTab === g.id && (
                     <div className="resolveForm">

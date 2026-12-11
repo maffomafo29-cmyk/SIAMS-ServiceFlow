@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
-import { openBrandedPdf } from './brandedPdf';
+import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
 
 // ============================================================
 // TYPES
@@ -573,7 +573,7 @@ function StaffPage() {
   const exportNotifPdf = (n: any) => {
     openBrandedPdf({ title: 'Notification Summary', docType: 'SIAMS RB Notification', refNo: n.refNo, client: n.client, status: n.status, created: n.created, section: n.tab, problem: n.problem || n.detail, extraRows: [['Type', n.kind], ['Title', n.title]] });
   };
-  const exportRowPdf = (d: any) => openBrandedPdf(d);
+  const exportRowPdf = (d: any) => openDocumentPreview(d);
   const pdfBtn = (label: string, data: any) => (<button key={label} type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportRowPdf(data)}>{label}</button>);
   const urgentCount = prospectEnquiries.filter((r: any) => r.status === 'New').length;
   const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
