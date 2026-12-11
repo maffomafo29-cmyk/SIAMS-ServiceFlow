@@ -677,7 +677,7 @@ body {
 }
 
 /* Hide unused legacy classes from previous builds that could conflict */
-.shell, aside, .nav, .settings, .sidecard, main, header, .stats, .grid, .panel, .panelhead, .tablewrap, .badge, .statIcon, .refTools, .refHero, .refKpis, .refWork, .refCard, .refAct, .module, .modulehero, .live, .logrow, .notice, .mark, .eyebrow, .primary, .outline, .icon {
+.shell, .nav, .settings, .sidecard, .stats, .grid, .panel, .panelhead, .tablewrap, .badge, .statIcon, .refTools, .refHero, .refKpis, .refWork, .refCard, .refAct, .module, .modulehero, .live, .logrow, .notice, .mark, .eyebrow, .primary, .outline, .icon {
   display: none !important;
 }
 
