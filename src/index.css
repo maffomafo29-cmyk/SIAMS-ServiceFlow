@@ -729,6 +729,8 @@ body {
     radial-gradient(circle at 55% 85%, rgba(30, 161, 85, 0.22) 0%, transparent 40%);
 }
 .siamsPageShell { position: relative; z-index: 1; }
+/* page content paints above the fixed wallpaper layer */
+.siamsPageShell > *:not(.liquidWallpaper) { position: relative; z-index: 1; }
 .siamsPageShell .glass {
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.11) 0%, rgba(8, 15, 30, 0.48) 100%);
   backdrop-filter: blur(26px) saturate(185%);
