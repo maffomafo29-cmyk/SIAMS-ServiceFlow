@@ -49,7 +49,7 @@ function LogoLockup({ subtitle }: { subtitle?: boolean }) {
   return (
     <div className="brandLockup">
       <div className="brandMark logoBadge">
-        <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+        <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '112%', height: '112%', objectFit: 'cover', display: 'block', borderRadius: '50%', flexShrink: 0 }} />
       </div>
       <div className="brandText">
         <b className="textOnDark">SIAMS RB</b>
@@ -324,8 +324,8 @@ function ClientsPage() {
                 className="companyCard companyLogoSlot"
                 onClick={() => handleCompanyChange({ target: { value: c.name } } as React.ChangeEvent<HTMLSelectElement>)}
               >
-                <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', padding: 6 }}>
-                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '50%' }} />
+                <div className="logoBadge clientLogoBadge" style={{ width: 64, height: 64, borderRadius: '50%', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', padding: 0, overflow: 'hidden' }}>
+                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '112%', height: '112%', objectFit: 'cover', borderRadius: '50%', flexShrink: 0 }} />
                 </div>
                 <h3>{c.name}</h3>
                 <p>{c.address}</p>

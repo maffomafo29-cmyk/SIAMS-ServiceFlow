@@ -216,7 +216,7 @@ export function FrontDoorPortal({
             <X size={16} /> Back to portal
           </button>
           <div className="loginCard">
-            <img className="frontDoorLogo" src={SIAMS_LOGO} alt="SIAMS RB Engineering & Refrigeration" />
+            <span className="logoBadge frontDoorLogoBadge"><img className="frontDoorLogo" src={SIAMS_LOGO} alt="SIAMS RB Engineering & Refrigeration" /></span>
             <h2>Staff Login</h2>
             <p>Sign in to your operations workspace.</p>
             <form onSubmit={handleLoginSubmit}>
@@ -244,7 +244,7 @@ export function FrontDoorPortal({
           <div className="frontDoorBackdrop">
             <div className="frontDoorGlass">
               <div className="frontDoorHeader liquidHeroCard" style={{ width: '100%', maxWidth: '720px', margin: '0 auto 22px', padding: '28px 32px', borderRadius: '28px' }}>
-                <img className="frontDoorLogo" src={SIAMS_LOGO} alt="SIAMS RB Engineering & Refrigeration" />
+                <span className="logoBadge frontDoorLogoBadge"><img className="frontDoorLogo" src={SIAMS_LOGO} alt="SIAMS RB Engineering & Refrigeration" /></span>
                 <div className="frontDoorTitle">
                   <span>SIAMS RB ENGINEERING & REFRIGERATION</span>
                   <h1>Service Flow</h1>
