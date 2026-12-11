@@ -1,4 +1,5 @@
 import {useState, useEffect} from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   getContractCompanies, getContractBranches, getGuestEnquiries,
   createGuestEnquiry, resolveGuestEnquiry, checkDuplicateGuestEnquiry,
@@ -57,6 +58,8 @@ export function FrontDoorPortal({
   const [wantAccount, setWantAccount] = useState(false);
   const [accountPassword, setAccountPassword] = useState('');
   const [submitMsg, setSubmitMsg] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showAccountPassword, setShowAccountPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
   const [selectedCompany, setSelectedCompany] = useState<ContractCompany | null>(null);
@@ -220,7 +223,12 @@ export function FrontDoorPortal({
                 <input value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Enter your username" autoFocus />
               </label>
               <label>Password
-                <input type="password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} placeholder="Enter your password" />
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <input type={showLoginPassword ? 'text' : 'password'} value={loginPass} onChange={(e) => setLoginPass(e.target.value)} placeholder="Enter your password" style={{ paddingRight: 34 }} />
+                  <button type="button" onClick={() => setShowLoginPassword(!showLoginPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                    {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </label>
               <button type="submit" className="submitBtn" disabled={isSubmitting}>
                 {isSubmitting ? 'Signing in…' : 'Sign in to ServiceFlow'}
@@ -293,7 +301,12 @@ export function FrontDoorPortal({
                     {wantAccount && (
                       <div style={{ margin: '12px 0' }}>
                         <label style={{ display: 'block', marginBottom: 6, color: '#0f172a', fontWeight: 600, fontSize: 14 }}>Create Password</label>
-                        <input type="password" value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} placeholder="Choose a password" className="glassInput" />
+                        <div style={{ position: 'relative', width: '100%' }}>
+                          <input type={showAccountPassword ? 'text' : 'password'} value={accountPassword} onChange={(e) => setAccountPassword(e.target.value)} placeholder="Choose a password" className="glassInput" style={{ paddingRight: 34 }} />
+                          <button type="button" onClick={() => setShowAccountPassword(!showAccountPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                            {showAccountPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
                       </div>
                     )}
                     <button type="submit" className="submitBtn" disabled={isSubmitting}>

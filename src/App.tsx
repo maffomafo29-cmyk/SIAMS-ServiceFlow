@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, CheckCircle2, Smartphone, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { loginAuth, API } from './api';
 
 // ============================================================
@@ -68,6 +68,7 @@ function PublicPage() {
     name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false
   });
   const [createAccount, setCreateAccount] = useState(false);
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -95,7 +96,7 @@ function PublicPage() {
       // Optional: create client account first if requested
       let accountCreated = false;
       if (formData.createAccount && formData.email && formData.password) {
-        const signup = await fetch(API + '/auth/signup', {
+        const signup = await fetch(API + '/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: formData.email, password: formData.password, full_name: formData.name })
@@ -196,7 +197,12 @@ function PublicPage() {
             {createAccount && (
               <div style={{ marginTop: 8 }}>
                 <label className="glassLabel textOnGlass">Set your password</label>
-                <input className="glassInput" type="password" name="password" placeholder="Choose a password" required onChange={handleChange} />
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <input className="glassInput" type={showSignupPassword ? 'text' : 'password'} name="password" placeholder="Choose a password" required onChange={handleChange} style={{ paddingRight: 34 }} />
+                  <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                    {showSignupPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
             )}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
@@ -394,6 +400,7 @@ function ClientsPage() {
 // │  ROUTE 3: /staff — SIAMS RB INTERNAL STAFF WORKSPACE   │
 // └─────────────────────────────────────────────────────────┘
 function StaffPage() {
+  const [showStaffPassword, setShowStaffPassword] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [tab, setTab] = useState('Dashboard');
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
@@ -522,7 +529,12 @@ function StaffPage() {
               </div>
               <div>
                 <label className="glassLabel textOnGlass">Password</label>
-                <input className="glassInput" type="password" name="password" placeholder="••••••••" required autoComplete="current-password" />
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <input className="glassInput" type={showStaffPassword ? 'text' : 'password'} name="password" placeholder="••••••••" required autoComplete="current-password" style={{ paddingRight: 34 }} />
+                  <button type="button" onClick={() => setShowStaffPassword(!showStaffPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
+                    {showStaffPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
               <button type="submit" className="glassBtn glassBtnPrimary" style={{ padding: '12px 28px', width: '100%', marginTop: 4 }}>
                 Sign in to Staff Workspace

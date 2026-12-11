@@ -60,7 +60,7 @@ export async function apiDel(path: string) {
 
 export async function bootstrapAuth() {
   try {
-    const r = await fetch(API + '/auth/bootstrap');
+    const r = await fetch(API + '/api/auth/bootstrap');
     return await safeJson(r) || { ok: false };
   } catch {
     return { ok: false };
@@ -68,7 +68,7 @@ export async function bootstrapAuth() {
 }
 
 export async function loginAuth(email: string, password: string) {
-  const r = await fetch(API + '/auth/login', {
+  const r = await fetch(API + '/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),

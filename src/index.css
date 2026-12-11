@@ -26,6 +26,9 @@ html, body, #root {
   font-family: 'IBM Plex Sans', Arial, sans-serif;
   color: var(--siams-text);
   overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 /* ============================================================
