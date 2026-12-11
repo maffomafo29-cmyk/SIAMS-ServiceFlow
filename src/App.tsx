@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf } from './brandedPdf';
@@ -410,6 +410,24 @@ function StaffPage() {
   const [editingCatalogId, setEditingCatalogId] = useState<string | null>(null);
   const [invPick, setInvPick] = useState('');
   const [quotePick, setQuotePick] = useState('');
+  const [toast, setToast] = useState<any>(null);
+  const toastTimer = useRef<any>(null);
+  const showToast = (kind: string, msg: string, pdfFn?: () => void) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ kind, msg, pdfFn });
+    toastTimer.current = setTimeout(() => setToast(null), 9000);
+  };
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const [quoteMissing, setQuoteMissing] = useState<Record<string, boolean>>({});
+  const [catBusy, setCatBusy] = useState(false);
+  const [catMsg, setCatMsg] = useState('');
+  const [catMissing, setCatMissing] = useState<Record<string, boolean>>({});
+  const [invMissing, setInvMissing] = useState<Record<string, boolean>>({});
+  const [convertBusyId, setConvertBusyId] = useState('');
+  const [newRec, setNewRec] = useState<any>({ customer: '', type: 'Quotation', job: '' });
+  const [newRecBusy, setNewRecBusy] = useState(false);
+  const [newRecMsg, setNewRecMsg] = useState('');
+  const [newRecMissing, setNewRecMissing] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -606,16 +624,25 @@ function StaffPage() {
     try {
       const resp: any = await apiPost('/api/invoices/generate-from-wo', { guest_enquiry_id: r.id, wo_number: r.wo_number });
       const inv = resp?.data?.data;
-      if (!resp?.ok || !inv?.id) { window.alert('Could not generate invoice: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
+      if (!resp?.ok || !inv?.id) { showToast('error', 'Could not generate invoice: ' + (resp?.error || resp?.data?.error || 'server error')); return; }
+      showToast('success', '✓ Invoice ' + (inv.invoice_number || '') + ' created successfully', () => invoicePdf(inv, Array.isArray(inv.items) ? inv.items : []));
       setTab('Invoices');
       setLive((prev: any) => ({ ...prev, invoices: [inv, ...(prev.invoices || []).filter((x: any) => x.id !== inv.id)] }));
       await openInvoiceEditor(inv);
       reloadLiveState();
-    } catch { window.alert('Network error while generating invoice — please retry.'); }
+    } catch { showToast('error', 'Network error while generating invoice — please retry.'); }
     finally { setGenBusyId(''); }
   };
   const saveInvoice = async (statusOverride?: string) => {
     if (!invoiceEditor?.id) return null;
+    const miss: Record<string, boolean> = {};
+    if (!String(invoiceEditor.customer_name || '').trim()) miss.customer_name = true;
+    if (!invItems.length) miss.items = true;
+    setInvMissing(miss);
+    if (miss.customer_name || miss.items) {
+      const msg = 'Please fill in ' + [miss.customer_name ? 'Customer Name' : '', miss.items ? 'at least one line item' : ''].filter(Boolean).join(' and ') + ' before saving the invoice.';
+      setInvMsg(msg); showToast('error', msg); return null;
+    }
     setInvBusy(true); setInvMsg('');
     try {
       const body: any = {
@@ -626,13 +653,15 @@ function StaffPage() {
       };
       const resp: any = await apiPut('/api/invoices/' + invoiceEditor.id, body);
       const saved = resp?.data?.data;
-      if (!resp?.ok || !saved?.id) { setInvMsg('Save failed: ' + (resp?.data?.error || 'server error')); return null; }
+      if (!resp?.ok || !saved?.id) { const em = 'Save failed: ' + (resp?.error || resp?.data?.error || 'server error'); setInvMsg(em); showToast('error', em); return null; }
       setInvoiceEditor({ ...saved });
       if (Array.isArray(saved.items)) setInvItems(saved.items.map((x: any) => ({ ...x })));
-      setInvMsg('Invoice saved ✓ — ' + saved.invoice_number + ' · ' + fmtK(saved.total) + ' (' + saved.status + ')');
+      const okMsg = '✓ Invoice ' + saved.invoice_number + ' saved — ' + fmtK(saved.total) + ' (' + saved.status + ')';
+      setInvMsg(okMsg);
+      showToast('success', okMsg, () => invoicePdf(saved, Array.isArray(saved.items) ? saved.items : invItems));
       reloadLiveState();
       return saved;
-    } catch { setInvMsg('Save failed — network error, please retry.'); return null; }
+    } catch { const em = 'Save failed — network error, please retry.'; setInvMsg(em); showToast('error', em); return null; }
     finally { setInvBusy(false); }
   };
   const invoicePdf = (inv: any, items: any[]) => {
@@ -657,20 +686,56 @@ function StaffPage() {
     const body = encodeURIComponent(`Dear ${useInv.customer_name || 'Customer'},\n\nPlease find your SIAMS RB invoice ${useInv.invoice_number || ''} for Work Order ${useInv.wo_number || '—'}.\n\n${itemsSummaryText(items)}\nSubtotal: ${fmtK(t.subtotal)}\nVAT (16%): ${fmtK(t.vat)}\nTOTAL: ${fmtK(t.total)}\n\nKind regards,\nSIAMS RB Engineering & Refrigeration, Lusaka, Zambia`);
     window.location.href = 'mailto:' + to + '?subject=' + subject + '&body=' + body;
   };
+  const quoteItemsOf = (r: any) => { try { const its: any[] = Array.isArray(r?.items) ? r.items : JSON.parse(r?.items || '[]'); return Array.isArray(its) ? its : []; } catch { return []; } };
   const openQuoteBuilder = (r: any) => {
-    setQuoteMsg(''); setSavedQuote(null); setQuoteItems([]);
-    setQuoteDraft({ customer: rowName(r), contact: r.contact || r.phone || r.email || '', site: r.site || '', wo_number: r.wo_number || '', job: String(r.request || r.subject || r.message || 'Prospect enquiry') });
+    setQuoteMsg(''); setSavedQuote(null); setQuoteItems([]); setQuoteMissing({});
+    if (!r) { setQuoteDraft({ customer: '', contact: '', site: '', wo_number: '', job: '', enquiry_id: '' }); return; }
+    setQuoteDraft({ customer: rowName(r) === '—' ? '' : rowName(r), contact: r.contact || r.phone || r.email || '', site: r.site || '', wo_number: r.wo_number || '', job: String(r.request || r.subject || r.message || 'Prospect enquiry'), enquiry_id: r.id || '' });
   };
   const saveQuote = async () => {
-    if (!quoteDraft?.customer || !quoteItems.length) { setQuoteMsg('Add at least one catalog line item before saving.'); return; }
-    setQuoteMsg('Saving quotation…');
-    const resp: any = await apiPost('/api/quotes', { customer: quoteDraft.customer, contact: quoteDraft.contact, site: quoteDraft.site, wo_number: quoteDraft.wo_number, job: quoteDraft.job, items: quoteItems, status: 'Awaiting response' });
-    const row = resp?.data?.data;
-    if (!resp?.ok || !row?.id) { setQuoteMsg('Save failed: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
-    setSavedQuote(row);
-    const t = calcItemsTotals(quoteItems);
-    setQuoteMsg('Quotation saved ✓ — ' + (row.quote_number || '') + ' · ' + fmtK(row.total ?? t.total));
-    reloadLiveState();
+    const miss: Record<string, boolean> = {};
+    if (!String(quoteDraft?.customer || '').trim()) miss.customer = true;
+    if (!String(quoteDraft?.job || '').trim()) miss.job = true;
+    if (!quoteItems.length) miss.items = true;
+    setQuoteMissing(miss);
+    if (miss.customer || miss.job || miss.items) {
+      const parts: string[] = [];
+      if (miss.customer || miss.job) parts.push('Please fill in ' + [miss.customer ? 'Customer Name' : '', miss.job ? 'Scope' : ''].filter(Boolean).join(' and ') + ' before creating the quotation.');
+      if (miss.items) parts.push('Please add at least one line item before creating the quotation.');
+      const msg = parts.join(' ');
+      setQuoteMsg(msg); showToast('error', msg); return;
+    }
+    setQuoteBusy(true); setQuoteMsg('Creating quotation…');
+    try {
+      const resp: any = await apiPost('/api/quotes', { customer: String(quoteDraft.customer).trim(), customer_name: String(quoteDraft.customer).trim(), contact: quoteDraft.contact, site: quoteDraft.site, wo_number: quoteDraft.wo_number, enquiry_id: quoteDraft.enquiry_id || undefined, job: String(quoteDraft.job).trim(), scope: String(quoteDraft.job).trim(), items: quoteItems, status: 'Awaiting response' });
+      const row = resp?.data?.data || resp?.data?.row || (resp?.data && resp.data.id ? resp.data : null);
+      if (!resp?.ok || !row?.id) { const em = 'Save failed: ' + (resp?.error || resp?.data?.error || 'server error'); setQuoteMsg(em); showToast('error', em); return; }
+      setSavedQuote(row);
+      const t = calcItemsTotals(quoteItems);
+      const okMsg = '✓ Quotation ' + (row.quote_number || '') + ' created successfully — ' + fmtK(row.total ?? t.total);
+      setQuoteMsg(okMsg);
+      setLive((prev: any) => ({ ...prev, quotes: [row, ...(prev.quotes || []).filter((x: any) => x.id !== row.id)] }));
+      await reloadLiveState();
+      const itemsSnap = quoteItems.map((x: any) => ({ ...x }));
+      setQuoteDraft(null);
+      showToast('success', okMsg, () => exportQuotePdf(row, itemsSnap));
+    } catch { const em = 'Save failed — network error, please retry.'; setQuoteMsg(em); showToast('error', em); }
+    finally { setQuoteBusy(false); }
+  };
+  const convertQuoteToInvoice = async (q: any) => {
+    setConvertBusyId(String(q.id || q.quote_number || ''));
+    try {
+      const items = quoteItemsOf(q);
+      const resp: any = await apiPost('/api/invoices', { customer_name: q.customer || rowName(q), customer_contact: q.contact || '', contact: q.contact || '', site: q.site || '', wo_number: q.wo_number || q.quote_number || '', status: 'Draft', notes: 'Converted from quotation ' + (q.quote_number || ''), items });
+      const inv = resp?.data?.data || resp?.data;
+      if (!resp?.ok || !inv?.id) { showToast('error', 'Convert to Invoice failed: ' + (resp?.error || resp?.data?.error || 'server error')); return; }
+      showToast('success', '✓ Invoice ' + (inv.invoice_number || '') + ' created from quotation ' + (q.quote_number || ''), () => invoicePdf(inv, Array.isArray(inv.items) ? inv.items : items));
+      setLive((prev: any) => ({ ...prev, invoices: [inv, ...(prev.invoices || []).filter((x: any) => x.id !== inv.id)] }));
+      setTab('Invoices');
+      await openInvoiceEditor(inv);
+      reloadLiveState();
+    } catch { showToast('error', 'Network error while converting quotation — please retry.'); }
+    finally { setConvertBusyId(''); }
   };
   const exportQuotePdf = (q: any, items: any[]) => {
     const its = items && items.length ? items : (Array.isArray(q.items) ? q.items : (typeof q.items === 'string' ? (() => { try { return JSON.parse(q.items); } catch { return []; } })() : []));
@@ -680,18 +745,36 @@ function StaffPage() {
   const quoteLinesOf = (r: any) => { try { const its: any[] = Array.isArray(r.items) ? r.items : JSON.parse(r.items || '[]'); return (its || []).map((it: any) => `${it.description} — ${it.quantity || 1} x ${fmtK(it.unit_price)} = ${fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0))}`); } catch { return []; } };
   const saveCatalogItem = async (e: any) => {
     e.preventDefault();
-    const body: any = { category: catalogDraft.category, name: catalogDraft.name, code: catalogDraft.code || null, unit: catalogDraft.unit || 'each', unit_price: Number(catalogDraft.unit_price || 0) };
-    const resp: any = editingCatalogId ? await apiPut('/api/catalog_items/' + editingCatalogId, body) : await apiPost('/api/catalog_items', body);
-    if (!resp?.ok) { window.alert('Catalog save failed: ' + (resp?.data?.error || resp?.error || 'server error')); return; }
-    setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' });
-    setEditingCatalogId(null);
-    reloadLiveState();
+    const miss: Record<string, boolean> = {};
+    if (!String(catalogDraft.name || '').trim()) miss.name = true;
+    if (!(Number(catalogDraft.unit_price) > 0)) miss.unit_price = true;
+    setCatMissing(miss);
+    if (miss.name || miss.unit_price) {
+      const msg = 'Please fill in ' + [miss.name ? 'Item Name' : '', miss.unit_price ? 'Price (K)' : ''].filter(Boolean).join(' and ') + ' before saving the catalog item.';
+      setCatMsg(msg); showToast('error', msg); return;
+    }
+    setCatBusy(true); setCatMsg('');
+    try {
+      const body: any = { category: catalogDraft.category, name: String(catalogDraft.name).trim(), code: catalogDraft.code || null, unit: catalogDraft.unit || 'each', unit_price: Number(catalogDraft.unit_price || 0) };
+      const resp: any = editingCatalogId ? await apiPut('/api/catalog_items/' + editingCatalogId, body) : await apiPost('/api/catalog_items', body);
+      if (!resp?.ok) { const em = 'Catalog save failed: ' + (resp?.error || resp?.data?.error || 'server error'); setCatMsg(em); showToast('error', em); return; }
+      showToast('success', '✓ Catalog item “' + body.name + '” saved — ' + fmtK(body.unit_price));
+      setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' });
+      setEditingCatalogId(null); setCatMsg('');
+      await reloadLiveState();
+    } catch { const em = 'Catalog save failed — network error, please retry.'; setCatMsg(em); showToast('error', em); }
+    finally { setCatBusy(false); }
   };
   const deleteCatalogItem = async (id: string) => {
     if (!window.confirm('Delete this catalog item?')) return;
-    const resp: any = await apiDel('/api/catalog_items/' + id);
-    if (!resp?.ok) { window.alert('Delete failed: ' + (resp?.data?.error || 'server error')); return; }
-    reloadLiveState();
+    setCatBusy(true);
+    try {
+      const resp: any = await apiDel('/api/catalog_items/' + id);
+      if (!resp?.ok) { const em = 'Delete failed: ' + (resp?.error || resp?.data?.error || 'server error'); setCatMsg(em); showToast('error', em); return; }
+      showToast('success', '✓ Catalog item deleted');
+      await reloadLiveState();
+    } catch { showToast('error', 'Delete failed — network error, please retry.'); }
+    finally { setCatBusy(false); }
   };
 
   const liveTable = (heads: string[], rows: any[][], emptyMsg: string) => (
@@ -775,7 +858,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
           {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating…' : 'Generate Invoice'}</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating Invoice...' : 'Generate Invoice'}</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
             'No resolved contract issues yet.')}
         </div>
       );
@@ -783,11 +866,16 @@ function StaffPage() {
     case 'Quotations':
       tabContent = (
         <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations with PDF export.</p>
-          {liveTable(['Date', 'Client', 'Job / Description', 'Value (K)', 'Status', ''],
-            (live.quotes || []).map((r: any) => [fmtTime(r), rowName(r), r.job || r.description || r.request || '—', r.value ?? r.total ?? '—', <span key="s" className="statNote">{rowStatus(r)}</span>, pdfBtn('Export PDF', { title: 'Quotation', docType: 'Quotation PDF', refNo: String(r.wo_number || r.quote_number || r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Quotations', problem: String(r.job || r.description || r.request || 'Quotation'), extraRows: [['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Value (K)', String(r.value ?? r.total ?? '—')]], lines: quoteLinesOf(r) })]),
-            'No quotations yet.')}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
+              <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations saved to Neon — view/export the branded PDF or convert straight to an invoice.</p>
+            </div>
+            <button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(null)}>+ Create Quotation</button>
+          </div>
+          {liveTable(['Quote #', 'Date', 'Client', 'Job / Scope', 'Total (K)', 'Status', 'Actions'],
+            (live.quotes || []).map((r: any) => [r.quote_number || '—', fmtTime(r), rowName(r), r.job || r.description || r.request || '—', fmtK(r.total ?? r.value ?? 0), <span key="s" className="wfBadge">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportQuotePdf(r, quoteItemsOf(r))}>View PDF</button><button type="button" className="primaryBtn" disabled={convertBusyId === String(r.id)} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: convertBusyId === String(r.id) ? 0.6 : 1 }} onClick={() => convertQuoteToInvoice(r)}>{convertBusyId === String(r.id) ? 'Converting...' : 'Convert to Invoice'}</button></span>]),
+            'No quotations yet — create one from an Enquiry row or with + Create Quotation above.')}
         </div>
       );
       break;
@@ -809,13 +897,14 @@ function StaffPage() {
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing. Add, edit or delete services and parts — prices pull live into quotations and invoices.</p>
           <form onSubmit={saveCatalogItem} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
             <label>Category<select className="wfInput" value={catalogDraft.category} onChange={(e) => setCatalogDraft({ ...catalogDraft, category: e.target.value })}><option>Service</option><option>Product</option></select></label>
-            <label style={{ flex: '1 1 220px' }}>Name<input className="wfInput" required value={catalogDraft.name} onChange={(e) => setCatalogDraft({ ...catalogDraft, name: e.target.value })} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
+            <label style={{ flex: '1 1 220px' }}>Name<input className={'wfInput' + (catMissing.name ? ' wfInputBad' : '')} value={catalogDraft.name} onChange={(e) => { setCatalogDraft({ ...catalogDraft, name: e.target.value }); if (catMissing.name) setCatMissing({ ...catMissing, name: false }); }} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
             <label>Code<input className="wfInput" value={catalogDraft.code} onChange={(e) => setCatalogDraft({ ...catalogDraft, code: e.target.value })} placeholder="SVC-…" /></label>
             <label>Unit<input className="wfInput" value={catalogDraft.unit} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit: e.target.value })} placeholder="each / kg / meter" /></label>
-            <label>Price (K)<input className="wfInput" type="number" min="0" step="0.01" required value={catalogDraft.unit_price} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit_price: e.target.value })} /></label>
-            <button type="submit" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer' }}>{editingCatalogId ? 'Save Item' : 'Add Item'}</button>
+            <label>Price (K)<input className={'wfInput' + (catMissing.unit_price ? ' wfInputBad' : '')} type="number" min="0" step="0.01" value={catalogDraft.unit_price} onChange={(e) => { setCatalogDraft({ ...catalogDraft, unit_price: e.target.value }); if (catMissing.unit_price) setCatMissing({ ...catMissing, unit_price: false }); }} /></label>
+            <button type="submit" disabled={catBusy} className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: catBusy ? 0.6 : 1 }}>{catBusy ? 'Saving Item...' : (editingCatalogId ? 'Save Item' : 'Add Item')}</button>
             {editingCatalogId && <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => { setEditingCatalogId(null); setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' }); }}>Cancel edit</button>}
           </form>
+          {catMsg && <div role="alert" className="wfBanner wfBannerErr" style={{ marginBottom: 14 }}>{catMsg}</div>}
           {liveTable(['Category', 'Item', 'Code', 'Unit', 'Price (K)', ''],
             (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
             'No catalog items yet — the 10 standard HVAC & Refrigeration items seed automatically, or add your first item above.')}
@@ -1037,6 +1126,13 @@ function StaffPage() {
             </div>
           </div>
         )}
+        {toast && (
+          <div className={'sfToast ' + (toast.kind === 'error' ? 'sfToastError' : 'sfToastOk')} role={toast.kind === 'error' ? 'alert' : 'status'}>
+            <span className="sfToastMsg">{toast.msg}</span>
+            {toast.pdfFn && <button type="button" className="sfToastPdf" onClick={() => { toast.pdfFn(); }}>View PDF</button>}
+            <button type="button" className="sfToastClose" aria-label="Dismiss" onClick={() => setToast(null)}><X size={15} /></button>
+          </div>
+        )}
         {tabContent}
         {modal && (
           <div className="glass" style={{
@@ -1048,21 +1144,30 @@ function StaffPage() {
               <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ float: 'right', fontSize: '13px', padding: '6px 12px' }}><X size={16} /></button>
               <h2 style={{ margin: '0 0 8px', color: '#ffffff' }}>Add a new customer job</h2>
               <p style={{ color: '#dbeafe', margin: '0 0 20px' }}>Quick entry — production records feed the live Neon-backed workflows.</p>
+              {newRecMsg && <div role="alert" className={'wfBanner ' + (newRecMsg.startsWith('✓') ? 'wfBannerOk' : 'wfBannerErr')} style={{ marginBottom: 14 }}>{newRecMsg}</div>}
               <div className="formGroup" style={{ marginBottom: 14 }}>
                 <label className="glassLabel">Customer / company</label>
-                <input className="glassInput" placeholder="e.g. Acme Zambia Ltd" />
+                <input className={'glassInput' + (newRecMissing.customer ? ' wfInputBad' : '')} placeholder="e.g. Acme Zambia Ltd" value={newRec.customer || ''} onChange={(e) => { setNewRec({ ...newRec, customer: e.target.value }); if (newRecMissing.customer) setNewRecMissing({ ...newRecMissing, customer: false }); }} />
               </div>
               <div className="formGroup" style={{ marginBottom: 14 }}>
                 <label className="glassLabel">Record type</label>
-                <select className="glassSelect"><option>Quotation</option><option>Service / maintenance</option><option>Installation</option></select>
+                <select className="glassSelect" value={newRec.type || 'Quotation'} onChange={(e) => setNewRec({ ...newRec, type: e.target.value })}><option>Quotation</option><option>Service / maintenance</option><option>Installation</option></select>
               </div>
               <div className="formGroup">
                 <label className="glassLabel">Job or equipment</label>
-                <textarea className="glassInput" placeholder="Briefly describe the job or equipment" style={{ minHeight: 80 }} />
+                <textarea className={'glassInput' + (newRecMissing.job ? ' wfInputBad' : '')} placeholder="Briefly describe the job or equipment" style={{ minHeight: 80 }} value={newRec.job || ''} onChange={(e) => { setNewRec({ ...newRec, job: e.target.value }); if (newRecMissing.job) setNewRecMissing({ ...newRecMissing, job: false }); }} />
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
-                <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ padding: '8px 16px' }}>Cancel</button>
-                <button onClick={() => setModal(false)} className="glassBtn glassBtnPrimary" style={{ padding: '8px 18px' }}>Save demo record</button>
+                <button onClick={() => { setModal(false); setNewRecMsg(''); setNewRecMissing({}); }} className="glassBtn glassBtnOutline" style={{ padding: '8px 16px' }}>Cancel</button>
+                <button disabled={newRecBusy} onClick={() => {
+                  const miss: Record<string, boolean> = {};
+                  if (!String(newRec.customer || '').trim()) miss.customer = true;
+                  if (!String(newRec.job || '').trim()) miss.job = true;
+                  setNewRecMissing(miss);
+                  if (miss.customer || miss.job) { const m = 'Please fill in ' + [miss.customer ? 'Customer / company' : '', miss.job ? 'Job or equipment' : ''].filter(Boolean).join(' and ') + ' before saving.'; setNewRecMsg(m); showToast('error', m); return; }
+                  setNewRecBusy(true); setNewRecMsg('Saving Record...');
+                  setTimeout(() => { setNewRecBusy(false); const m = '✓ Record saved — ' + String(newRec.customer).trim() + ' (' + newRec.type + ')'; setNewRecMsg(m); showToast('success', m); setModal(false); setNewRec({ customer: '', type: 'Quotation', job: '' }); }, 450);
+                }} className="glassBtn glassBtnPrimary" style={{ padding: '8px 18px', opacity: newRecBusy ? 0.6 : 1 }}>{newRecBusy ? 'Saving Record...' : 'Save demo record'}</button>
               </div>
             </div>
           </div>
@@ -1077,9 +1182,9 @@ function StaffPage() {
               </div>
               <button type="button" className="glassBtn glassBtnOutline" onClick={() => setInvoiceEditor(null)} style={{ minWidth: 44, minHeight: 44, cursor: 'pointer' }} aria-label="Close invoice editor"><X size={18} /></button>
             </div>
-            {invMsg && <div role="alert" style={{ marginTop: 12, padding: '10px 14px', borderRadius: 12, background: 'rgba(36,165,160,0.16)', border: '1px solid rgba(36,165,160,0.45)', color: '#ccfbf1', fontSize: 13, fontWeight: 600 }}>{invMsg}</div>}
+            {invMsg && <div role="alert" className={'wfBanner ' + (/failed|Please/i.test(invMsg) && !invMsg.startsWith('✓') ? 'wfBannerErr' : 'wfBannerOk')}>{invMsg}</div>}
             <div className="wfGrid">
-              <label>Client / Company<input className="wfInput" value={invoiceEditor.customer_name || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, customer_name: e.target.value })} /></label>
+              <label>Client / Company<input className={'wfInput' + (invMissing.customer_name ? ' wfInputBad' : '')} value={invoiceEditor.customer_name || ''} onChange={(e) => { setInvoiceEditor({ ...invoiceEditor, customer_name: e.target.value }); if (invMissing.customer_name) setInvMissing({ ...invMissing, customer_name: false }); }} /></label>
               <label>Contact (phone / email)<input className="wfInput" value={invoiceEditor.customer_contact || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, customer_contact: e.target.value })} placeholder="+260… or email" /></label>
               <label>Site<input className="wfInput" value={invoiceEditor.site || ''} onChange={(e) => setInvoiceEditor({ ...invoiceEditor, site: e.target.value })} /></label>
               <label>Work Order<input className="wfInput" value={invoiceEditor.wo_number || ''} readOnly /></label>
@@ -1095,7 +1200,7 @@ function StaffPage() {
               <table className="dataTable wfTable">
                 <thead><tr><th>Description</th><th>Qty</th><th>Unit Price (K)</th><th>Line Total</th><th></th></tr></thead>
                 <tbody>
-                  {invItems.length === 0 && <tr><td colSpan={5} style={{ color: '#dbeafe' }}>No line items yet — add from the catalog below.</td></tr>}
+                  {invItems.length === 0 && <tr><td colSpan={5} style={{ color: invMissing.items ? '#fca5a5' : '#dbeafe', fontWeight: invMissing.items ? 700 : 400 }}>No line items yet — add from the catalog below.</td></tr>}
                   {invItems.map((it: any, idx: number) => (
                     <tr key={idx}>
                       <td><input className="wfInput" value={it.description || ''} onChange={(e) => setInvItems(invItems.map((x: any, i: number) => i === idx ? { ...x, description: e.target.value } : x))} /></td>
@@ -1123,7 +1228,7 @@ function StaffPage() {
               <span>Total: <b>{fmtK(calcItemsTotals(invItems).total)}</b></span>
             </div>
             <div className="wfActions">
-              <button type="button" className="primaryBtn" disabled={invBusy} onClick={() => saveInvoice()} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: invBusy ? 0.6 : 1 }}>{invBusy ? 'Saving…' : 'Save Invoice'}</button>
+              <button type="button" className="primaryBtn" disabled={invBusy} onClick={() => saveInvoice()} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: invBusy ? 0.6 : 1 }}>{invBusy ? 'Saving Invoice...' : 'Save Invoice'}</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => invoicePdf(invoiceEditor, invItems)}>Export PDF</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceWhatsApp(invoiceEditor, invItems)}>Send via WhatsApp</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceEmail(invoiceEditor, invItems)}>Send via Email</button>
@@ -1141,19 +1246,19 @@ function StaffPage() {
               </div>
               <button type="button" className="glassBtn glassBtnOutline" onClick={() => setQuoteDraft(null)} style={{ minWidth: 44, minHeight: 44, cursor: 'pointer' }} aria-label="Close quotation builder"><X size={18} /></button>
             </div>
-            {quoteMsg && <div role="alert" style={{ marginTop: 12, padding: '10px 14px', borderRadius: 12, background: 'rgba(36,165,160,0.16)', border: '1px solid rgba(36,165,160,0.45)', color: '#ccfbf1', fontSize: 13, fontWeight: 600 }}>{quoteMsg}</div>}
+            {quoteMsg && <div role="alert" className={'wfBanner ' + (/failed|Please/i.test(quoteMsg) && !quoteMsg.startsWith('✓') ? 'wfBannerErr' : 'wfBannerOk')}>{quoteMsg}</div>}
             <div className="wfGrid">
-              <label>Prospect / Client<input className="wfInput" value={quoteDraft.customer || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, customer: e.target.value })} /></label>
+              <label>Prospect / Client<input className={'wfInput' + (quoteMissing.customer ? ' wfInputBad' : '')} value={quoteDraft.customer || ''} onChange={(e) => { setQuoteDraft({ ...quoteDraft, customer: e.target.value }); if (quoteMissing.customer) setQuoteMissing({ ...quoteMissing, customer: false }); }} /></label>
               <label>Contact<input className="wfInput" value={quoteDraft.contact || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, contact: e.target.value })} /></label>
               <label>Site<input className="wfInput" value={quoteDraft.site || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, site: e.target.value })} /></label>
               <label>Work Order<input className="wfInput" value={quoteDraft.wo_number || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, wo_number: e.target.value })} /></label>
             </div>
-            <label style={{ display: 'block', marginTop: 10 }}>Problem / Job description<textarea className="wfInput" rows={3} value={quoteDraft.job || ''} onChange={(e) => setQuoteDraft({ ...quoteDraft, job: e.target.value })} /></label>
+            <label style={{ display: 'block', marginTop: 10 }}>Problem / Job description<textarea className={'wfInput' + (quoteMissing.job ? ' wfInputBad' : '')} rows={3} value={quoteDraft.job || ''} onChange={(e) => { setQuoteDraft({ ...quoteDraft, job: e.target.value }); if (quoteMissing.job) setQuoteMissing({ ...quoteMissing, job: false }); }} /></label>
             <div className="tableScroll" style={{ marginTop: 14 }}>
               <table className="dataTable wfTable">
                 <thead><tr><th>Description</th><th>Qty</th><th>Unit Price (K)</th><th>Line Total</th><th></th></tr></thead>
                 <tbody>
-                  {quoteItems.length === 0 && <tr><td colSpan={5} style={{ color: '#dbeafe' }}>No line items yet — add from the catalog below.</td></tr>}
+                  {quoteItems.length === 0 && <tr><td colSpan={5} style={{ color: quoteMissing.items ? '#fca5a5' : '#dbeafe', fontWeight: quoteMissing.items ? 700 : 400 }}>No line items yet — add from the catalog below.</td></tr>}
                   {quoteItems.map((it: any, idx: number) => (
                     <tr key={idx}>
                       <td><input className="wfInput" value={it.description || ''} onChange={(e) => setQuoteItems(quoteItems.map((x: any, i: number) => i === idx ? { ...x, description: e.target.value } : x))} /></td>
@@ -1181,7 +1286,7 @@ function StaffPage() {
               <span>Total: <b>{fmtK(calcItemsTotals(quoteItems).total)}</b></span>
             </div>
             <div className="wfActions">
-              <button type="button" className="primaryBtn" onClick={saveQuote} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer' }}>Save Quotation</button>
+              <button type="button" className="primaryBtn" disabled={quoteBusy} onClick={saveQuote} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: quoteBusy ? 0.6 : 1 }}>{quoteBusy ? 'Creating Quotation...' : 'Create Quotation'}</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => exportQuotePdf(savedQuote || { ...quoteDraft, job: quoteDraft.job }, quoteItems)}>Export PDF</button>
             </div>
           </div>

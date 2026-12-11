@@ -313,6 +313,7 @@ async function runMigrations() {
     `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS total NUMERIC NOT NULL DEFAULT 0`,
     `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS notes TEXT`,
     `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS items JSONB`,
+    `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS enquiry_id TEXT`,
   ]) { try { await neonSql(ddl); } catch (e) { console.error('quote col alter', e); } }
 
   await seedContractClients();
@@ -1097,13 +1098,22 @@ if (req.method === 'POST' && subPath === '/logout') {
       }
       if (req.method === 'POST') {
         const body = req.body || {};
-        const items = Array.isArray(body.items) ? body.items : [];
+        const items = Array.isArray(body.items) ? body.items.filter((it: any) => it && String(it.description || '').trim()) : [];
+        const customer = String(body.customer || body.customer_name || '').trim();
+        const jobText = String(body.job || body.scope || body.problem || body.description || '').trim();
+        const missing: string[] = [];
+        if (!customer) missing.push('Customer Name');
+        if (!jobText) missing.push('Scope');
+        if (!items.length) missing.push('at least one line item');
+        if (missing.length) {
+          res.status(400).json({ error: 'Please fill in ' + missing.join(' and ') + ' before creating the quotation.' });
+          return;
+        }
         const totals = calcTotals(items);
         const qno = body.quote_number || await nextDocNumber('QT', 'sf_quotes');
-        const jobText = body.job || body.problem || 'Quotation';
         const [row]: any = await neonSql(
-          `INSERT INTO sf_quotes (customer, job, value, sent, next, status, quote_number, contact, site, wo_number, subtotal, vat, total, notes, items) VALUES ($1,$2,$3,'-','-',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-          [body.customer || body.customer_name || 'Prospect', jobText, totals.total, body.status || 'Awaiting response', qno, body.contact || null, body.site || null, body.wo_number || null, totals.subtotal, totals.vat, totals.total, body.notes || null, JSON.stringify(items)]
+          `INSERT INTO sf_quotes (customer, job, value, sent, next, status, quote_number, contact, site, wo_number, subtotal, vat, total, notes, items, enquiry_id) VALUES ($1,$2,$3,'-','-',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+          [customer, jobText, totals.total, body.status || 'Awaiting response', qno, body.contact || null, body.site || null, body.wo_number || null, totals.subtotal, totals.vat, totals.total, body.notes || null, JSON.stringify(items), body.enquiry_id || null]
         );
         res.status(201).json({ ok: true, data: row }); return;
       }
@@ -1131,13 +1141,25 @@ if (req.method === 'POST' && subPath === '/logout') {
       }
       if (req.method === 'POST') {
         const body = req.body || {};
-        const { invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes } = body;
-        if (!invoice_number || !customer_name) { res.status(400).json({ error: 'Invoice number and customer name required' }); return; }
+        const incomingItems = Array.isArray(body.items) ? body.items.filter((it: any) => it && String(it.description || '').trim()) : [];
+        const t = incomingItems.length ? calcTotals(incomingItems) : null;
+        const customerName = String(body.customer_name || body.customer || '').trim();
+        if (!customerName) { res.status(400).json({ error: 'Please fill in Customer Name before creating the invoice.' }); return; }
+        const invoiceNumber = body.invoice_number || await nextDocNumber('INV', 'sf_invoices');
         const [row]: any = await neonSql(
           `INSERT INTO sf_invoices (invoice_number, guest_enquiry_id, customer_name, customer_contact, site, wo_number, status, subtotal, vat, total, currency, notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-          [invoice_number, guest_enquiry_id || null, customer_name, customer_contact || null, site || null, wo_number || null, status || 'Draft', subtotal || 0, vat || 0, total || 0, currency || 'ZMW', notes || null]
+          [invoiceNumber, body.guest_enquiry_id || body.enquiry_id || null, customerName, body.customer_contact || body.contact || null, body.site || null, body.wo_number || null, body.status || 'Draft', t ? t.subtotal : (body.subtotal || 0), t ? t.vat : (body.vat || 0), t ? t.total : (body.total || 0), body.currency || 'ZMW', body.notes || null]
         );
-        res.status(201).json({ ok: true, data: row });
+        let out: any = row;
+        if (row && incomingItems.length) {
+          for (const it of incomingItems) {
+            await neonSql(`INSERT INTO sf_invoice_items (invoice_id, catalog_item_id, description, category, unit, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+              [row.id, it.catalog_item_id || null, it.description, it.category || null, it.unit || 'each', Number(it.quantity || 1), Number(it.unit_price || 0), Number(it.quantity || 1) * Number(it.unit_price || 0)]);
+          }
+          const itemsNow: any = await neonSql(`SELECT * FROM sf_invoice_items WHERE invoice_id = $1 ORDER BY created_at ASC`, [row.id]);
+          out = { ...row, items: itemsNow };
+        }
+        res.status(201).json({ ok: true, data: out });
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });
