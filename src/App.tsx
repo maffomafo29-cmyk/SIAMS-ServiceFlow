@@ -401,6 +401,10 @@ function ClientsPage() {
 // └─────────────────────────────────────────────────────────┘
 function StaffPage() {
   const [showStaffPassword, setShowStaffPassword] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [tab, setTab] = useState('Dashboard');
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
@@ -417,19 +421,33 @@ function StaffPage() {
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement;
-    const formData = new FormData(form);
-    const email = formData.get('email') as string;
-    const pass = formData.get('password') as string;
+    if (isSigningIn) return;
+    const email = (loginEmail || '').trim();
+    const pass = loginPassword || '';
+    if (!email || !pass) {
+      setLoginError('Enter your email and password to sign in.');
+      return;
+    }
+    setLoginError('');
+    setIsSigningIn(true);
     try {
-      const r = await loginAuth(email, pass);
-      if (r.ok && r.data) {
-        localStorage.setItem('sfToken', r.data.token || '');
-        localStorage.setItem('sfUser', JSON.stringify(r.data.user || { email, role: 'staff' }));
-        setUser(r.data.user || { email, role: 'staff' });
+      const r: any = await loginAuth(email, pass);
+      // Accept both the flat API shape { token, user } and nested { data: { token, user } }.
+      const token: string = r?.token || r?.data?.token || '';
+      const authedUser: any = r?.user || r?.data?.user || { email, role: 'staff' };
+      if (r?.ok && token) {
+        localStorage.setItem('sfToken', token);
+        localStorage.setItem('sfUser', JSON.stringify(authedUser));
+        setUser(authedUser);
         setLoggedIn(true);
+      } else {
+        setLoginError(r?.error || 'Sign in failed — check your email and password and try again.');
       }
-    } catch {}
+    } catch {
+      setLoginError('Network error — please try again.');
+    } finally {
+      setIsSigningIn(false);
+    }
   };
 
   const handleLogout = () => {
@@ -525,19 +543,24 @@ function StaffPage() {
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label className="glassLabel textOnGlass">Email</label>
-                <input className="glassInput" type="email" name="email" placeholder="you@siamsrb.zm" required autoComplete="email" />
+                <input className="glassInput" type="email" name="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="you@siamsrb.zm" required autoComplete="email" />
               </div>
               <div>
                 <label className="glassLabel textOnGlass">Password</label>
                 <div style={{ position: 'relative', width: '100%' }}>
-                  <input className="glassInput" type={showStaffPassword ? 'text' : 'password'} name="password" placeholder="••••••••" required autoComplete="current-password" style={{ paddingRight: 34 }} />
+                  <input className="glassInput" type={showStaffPassword ? 'text' : 'password'} name="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="••••••••" required autoComplete="current-password" style={{ paddingRight: 34 }} />
                   <button type="button" onClick={() => setShowStaffPassword(!showStaffPassword)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#5a7490', padding: 4, zIndex: 5 }}>
                     {showStaffPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
-              <button type="submit" className="glassBtn glassBtnPrimary" style={{ padding: '12px 28px', width: '100%', marginTop: 4 }}>
-                Sign in to Staff Workspace
+              {loginError && (
+                <div role="alert" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.35)', color: '#7f1d1d', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>
+                  {loginError}
+                </div>
+              )}
+              <button type="submit" disabled={isSigningIn} className="glassBtn glassBtnPrimary" style={{ padding: '12px 28px', width: '100%', marginTop: 4, position: 'relative', zIndex: 5, pointerEvents: 'auto', cursor: isSigningIn ? 'wait' : 'pointer', opacity: isSigningIn ? 0.7 : 1 }}>
+                {isSigningIn ? 'Signing in…' : 'Sign in to Staff Workspace'}
               </button>
             </form>
           </div>
@@ -547,7 +570,7 @@ function StaffPage() {
   }
 
   return (
-    <div className="staffShell" style={{ display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh' }}>
+    <div className="staffShell" style={{ display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto' }}>
       <aside className="staffSidebar" style={{
         background: 'rgba(255,255,255,0.55)',
         borderRight: '1px solid rgba(255,255,255,0.75)',

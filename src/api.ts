@@ -68,12 +68,40 @@ export async function bootstrapAuth() {
 }
 
 export async function loginAuth(email: string, password: string) {
-  const r = await fetch(API + '/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  return await safeJson(r) || { ok: false, error: 'Network error' };
+  try {
+    const r = await fetch(API + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: String(email || '').trim(), password }),
+    });
+    const data: any = await safeJson(r);
+    // API returns a flat shape: { ok:true, token, user, expires_at }
+    // (older/alternate shape nests the payload under `data`). Accept both
+    // so callers never silently no-op on a 200 OK.
+    const token: string = data?.token || data?.data?.token || '';
+    const user: any = data?.user || data?.data?.user || null;
+    const expiresAt: string = data?.expires_at || data?.data?.expires_at || '';
+    const ok = r.ok && !!token;
+    return {
+      ok,
+      status: r.status,
+      token,
+      user,
+      expires_at: expiresAt,
+      data: { token, user, expires_at: expiresAt },
+      error: data?.error || data?.message || (ok ? undefined : 'Invalid email or password'),
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      token: '',
+      user: null,
+      expires_at: '',
+      data: null,
+      error: 'Network error — please try again.',
+    };
+  }
 }
 
 export async function loadAllData() {
