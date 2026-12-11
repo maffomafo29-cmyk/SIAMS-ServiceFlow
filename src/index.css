@@ -902,9 +902,9 @@ body {
 .staffWallpaper {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background: url('/siams-logo.png') center center / cover no-repeat;
-  filter: blur(48px) saturate(1.4) brightness(0.62) contrast(1.25);
-  opacity: 0.22;
-  transform: scale(1.15);
+  filter: blur(46px) saturate(1.75) brightness(0.92);
+  opacity: 0.36;
+  transform: scale(1.18);
 }
 .staffShell > *:not(.staffWallpaper) { position: relative; z-index: 1; }
 .staffShell .staffSidebar {
@@ -1130,4 +1130,4 @@ input, select, textarea { font-size: 16px !important; }
 .staffShell { height: 100dvh; max-height: 100dvh; }
 .staffShell .staffMain { height: 100dvh; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .staffShell .staffSidebar { height: 100dvh; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.staffWallpaper { box-shadow: inset 0 -18vh 18vh rgba(4, 7, 15, 0.85), inset 0 0 22vh rgba(4, 7, 15, 0.55); }
+.staffWallpaper { box-shadow: none; }
