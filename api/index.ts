@@ -711,8 +711,8 @@ if (req.method === 'POST' && subPath === '/logout') {
         const body = req.body || {};
         const customer_name = body.customer_name || body.customer || body.name || '';
         const contact = body.contact || body.phone || body.email || '';
-        const site = body.site || '';
-        const request = body.request || '';
+        const site = body.site || body.address || body.location || '';
+        const request = body.request || body.description || body.message || '';
         const source = body.source || 'Website';
         if (!customer_name || !contact || !site || !request) {
           res.status(400).json({ error: 'Missing required fields: customer, contact, site, request' });
