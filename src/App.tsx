@@ -690,7 +690,7 @@ function StaffPage() {
   }
 
   return (
-    <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto', background: '#050912' }}>
+    <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto', background: '#04070f' }}>
       <div className="staffWallpaper" aria-hidden="true" />
       {navOpen && <div className="staffBackdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <aside className={'staffSidebar' + (navOpen ? ' open' : '')} style={{
@@ -730,8 +730,9 @@ function StaffPage() {
           ))}
         </div>
         <div style={{ marginTop: 'auto', paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.16)' }}>
-          <button onClick={handleLogout} className="glassBtn glassBtnDanger" style={{
-            width: '100%', fontSize: '13px', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
+          <button onClick={handleLogout} className="staffSignOut glassBtn glassBtnDanger" style={{
+            width: '100%', fontSize: '13px', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(248, 113, 113, 0.32)', color: '#fca5a5', borderRadius: 14
           }}>
             <X size={16} /> Sign Out
           </button>
