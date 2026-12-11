@@ -1033,8 +1033,9 @@ input, select, textarea { font-size: 16px !important; }
 }
 .staffShell .tableScroll .dataTable { min-width: 600px; }
 .staffShell .dataTable th { white-space: nowrap; }
-.tableScroll::-webkit-scrollbar { height: 6px; }
-.tableScroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 999px; }
+/* Hide visible scrollbar chrome — keep smooth scrolling only */
+.tableScroll { scrollbar-width: none; -ms-overflow-style: none; }
+.tableScroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* staff drawer chrome (desktop defaults: hidden) */
 .staffMenuBtn { display: none !important; }
@@ -1127,7 +1128,17 @@ input, select, textarea { font-size: 16px !important; }
 /* Haze fix follow-up: viewport-locked workspace shell so the dark
    #04070f canvas (not the lighter body gradient below the shell)
    always fills the screen — no pale band under the main column. */
-.staffShell { height: 100dvh; max-height: 100dvh; }
+.staffShell { width: 100vw; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+/* Hidden scrollbars on every staff scroll surface (aside / main / tables / panels) */
+.staffShell, .staffShell .staffSidebar, .staffShell .staffMain, .staffShell aside, .staffShell main,
+.staffShell .tableScroll, .staffShell .notifPanel, .staffShell .notifCenter, .staffShell .notifCenterBody {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.staffShell::-webkit-scrollbar, .staffShell .staffSidebar::-webkit-scrollbar, .staffShell .staffMain::-webkit-scrollbar,
+.staffShell aside::-webkit-scrollbar, .staffShell main::-webkit-scrollbar,
+.staffShell .tableScroll::-webkit-scrollbar, .staffShell .notifPanel::-webkit-scrollbar,
+.staffShell .notifCenter::-webkit-scrollbar, .staffShell .notifCenterBody::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .staffShell .staffMain { height: 100dvh; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .staffShell .staffSidebar { height: 100dvh; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .staffWallpaper { box-shadow: none; }
@@ -1177,7 +1188,7 @@ input, select, textarea { font-size: 16px !important; }
   width: min(380px, calc(100vw - 32px));
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
-  z-index: 45;
+  z-index: 50;
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(6, 11, 22, 0.88) 100%);
   backdrop-filter: blur(28px) saturate(185%);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
@@ -1198,3 +1209,48 @@ input, select, textarea { font-size: 16px !important; }
 @media (max-width: 640px) {
   .staffShell .notifPanel { right: 8px; left: 8px; width: auto; top: 70px; }
 }
+
+/* Notifications backdrop + full-screen center (Liquid Glass, colors untouched) */
+.staffShell .notifBackdrop {
+  position: fixed; inset: 0; z-index: 45;
+  background: rgba(3, 6, 12, 0.45);
+}
+.staffShell .notifCloseBtn {
+  min-width: 36px; min-height: 36px;
+  position: relative; z-index: 60; cursor: pointer;
+  display: inline-grid; place-items: center;
+}
+.staffShell .notifCenter {
+  position: fixed; inset: 0; z-index: 80;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: linear-gradient(160deg, rgba(6,11,22,0.97) 0%, rgba(4,7,15,0.98) 100%);
+  backdrop-filter: blur(30px) saturate(185%);
+  -webkit-backdrop-filter: blur(30px) saturate(185%);
+  color: #ffffff;
+  padding: 20px 16px 40px;
+}
+.staffShell .notifCenterInner { max-width: 1180px; margin: 0 auto; width: 100%; }
+.staffShell .notifCenterGrid { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 18px; }
+@media (min-width: 900px) {
+  .staffShell .notifCenterGrid { grid-template-columns: 420px 1fr; align-items: start; }
+  .staffShell .notifCenter { padding: 28px 24px 48px; }
+}
+.staffShell .notifCenterList, .staffShell .notifCenterDetail {
+  background: linear-gradient(145deg, rgba(255,255,255,0.07) 0%, rgba(6,11,22,0.82) 100%);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 44px rgba(0,0,0,0.45);
+  padding: 16px;
+}
+.staffShell .notifCenterItem {
+  width: 100%; text-align: left; cursor: pointer;
+  padding: 14px; border-radius: 14px; margin-bottom: 10px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.10);
+  color: #ffffff; min-height: 44px;
+  font: inherit;
+}
+.staffShell .notifCenterItem.selected { border-color: rgba(36,165,160,0.65); background: rgba(36,165,160,0.14); }
+.staffShell .notifCenterBody { overflow-y: auto; }

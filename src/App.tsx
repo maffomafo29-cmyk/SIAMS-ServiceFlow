@@ -388,7 +388,12 @@ function StaffPage() {
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [modal, setModal] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifRead, setNotifRead] = useState<string[]>([]);
+  const [notifRead, setNotifRead] = useState<string[]>(() => {
+    try { const raw = localStorage.getItem('sfNotifRead'); const parsed = raw ? JSON.parse(raw) : []; return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  });
+  const [notifCenterOpen, setNotifCenterOpen] = useState(false);
+  const [selectedNotifId, setSelectedNotifId] = useState<string | null>(null);
+  useEffect(() => { try { localStorage.setItem('sfNotifRead', JSON.stringify(notifRead)); } catch {} }, [notifRead]);
   const [live, setLive] = useState<any>({ guest: [], enquiries: [], quotes: [], invoices: [], catalog: [], companies: [], customers: [], equipment: [] });
   const [liveLoading, setLiveLoading] = useState(false);
 
@@ -507,26 +512,37 @@ function StaffPage() {
   const pendingQuotes = (live.quotes || []).filter((r: any) => !['Accepted', 'Converted', 'Declined', 'Expired'].includes(r.status));
   const invoicesAwaiting = (live.invoices || []).filter((r: any) => ['Pending Payment', 'Sent', 'Awaiting Payment', 'Overdue', 'Unpaid'].includes(r.status));
   const unresolvedContract = unresolvedList;
-  const notifications: Array<{ id: string; title: string; detail: string; kind: string }> = [];
+  const notifications: Array<{ id: string; title: string; detail: string; kind: string; tab: string; refNo: string; client: string; problem: string; created: string; status: string }> = [];
   prospectEnquiries.slice(0, 5).forEach((r: any) => {
     if (r.status === 'Resolved' || r.status === 'Closed') return;
-    notifications.push({ id: 'p-' + (r.wo_number || r.id), kind: 'Prospect enquiry', title: (r.wo_number || 'New enquiry') + ' — ' + (rowName(r) || 'Prospect'), detail: String(r.subject || r.message || r.guest_type || 'New prospect enquiry').slice(0, 90) });
+    notifications.push({ id: 'p-' + (r.wo_number || r.id), kind: 'Prospect enquiry', tab: 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r) || 'Prospect', problem: String(r.request || r.subject || r.message || r.guest_type || 'New prospect enquiry'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'New enquiry') + ' — ' + (rowName(r) || 'Prospect'), detail: String(r.subject || r.message || r.guest_type || 'New prospect enquiry').slice(0, 90) });
   });
   allEnquiries.slice(0, 10).forEach((r: any) => {
     if (r.status === 'Resolved' || r.status === 'Closed') return;
     const t = r.created_at ? new Date(r.created_at).getTime() : 0;
     if (t && Date.now() - t > 5 * 60 * 1000 && Date.now() - t < 24 * 60 * 60 * 1000) {
-      notifications.push({ id: 'sla-' + (r.wo_number || r.id), kind: 'SLA due', title: (r.wo_number || 'Enquiry') + ' — 5-minute SLA window passed', detail: rowName(r) + ' · awaiting first response' });
+      notifications.push({ id: 'sla-' + (r.wo_number || r.id), kind: 'SLA due', tab: isContractFault(r) ? 'Unresolved Issues' : 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), problem: String(r.request || r.subject || r.message || 'Awaiting first response — 5-minute SLA window passed'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'Enquiry') + ' — 5-minute SLA window passed', detail: rowName(r) + ' · awaiting first response' });
     }
   });
   unresolvedContract.filter((r: any) => { const d = daysOpen(r); return d !== null && d >= 5; }).slice(0, 5).forEach((r: any) => {
-    notifications.push({ id: 'c-' + (r.wo_number || r.id), kind: 'Contract fault 5+ days', title: (r.wo_number || 'WO') + ' — open ' + daysOpen(r) + 'd', detail: contractClientLabel(r) });
+    notifications.push({ id: 'c-' + (r.wo_number || r.id), kind: 'Contract fault 5+ days', tab: 'Unresolved Issues', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), problem: String(r.request || r.subject || r.message || 'Contract fault open ' + daysOpen(r) + ' days'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'WO') + ' — open ' + daysOpen(r) + 'd', detail: contractClientLabel(r) });
   });
   invoicesAwaiting.slice(0, 5).forEach((r: any) => {
-    notifications.push({ id: 'i-' + (r.invoice_number || r.id), kind: 'Pending invoice', title: (r.invoice_number || 'Invoice') + ' — ' + (r.status || 'Pending'), detail: rowName(r) });
+    notifications.push({ id: 'i-' + (r.invoice_number || r.id), kind: 'Pending invoice', tab: 'Invoices', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), problem: String(r.description || r.job || ('Invoice ' + (r.invoice_number || '') + ' awaiting payment')), created: fmtTime(r), status: r.status || 'Pending', title: (r.invoice_number || 'Invoice') + ' — ' + (r.status || 'Pending'), detail: rowName(r) });
   });
   const unreadNotifications = notifications.filter(n => !notifRead.includes(n.id));
   const unreadCount = unreadNotifications.length;
+  const escHtml = (v: any) => String(v ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const markAllRead = () => setNotifRead(notifications.map(n => n.id));
+  const markOneRead = (id: string) => setNotifRead(prev => prev.includes(id) ? prev : [...prev, id]);
+  const selectedNotif = notifications.find(n => n.id === selectedNotifId) || notifications[0] || null;
+  const exportNotifPdf = (n: any) => {
+    const logoUrl = window.location.origin + '/siams-logo.png';
+    const html = '<!doctype html><html><head><title>' + escHtml(n.refNo) + ' — SIAMS RB Notification</title><style>body{font-family:Arial,sans-serif;margin:40px;color:#0b1220}img{width:110px;height:110px;object-fit:cover;border-radius:50%}h1{color:#2d6daa}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #dbeafe;padding:10px;text-align:left}th{background:#eff6ff;width:220px}</style></head><body><img src="' + logoUrl + '" alt="SIAMS RB"><h1>SIAMS RB — Notification Summary</h1><p>Engineering &amp; Refrigeration</p><table><tr><th>Type</th><td>' + escHtml(n.kind) + '</td></tr><tr><th>Work Order / Reference</th><td>' + escHtml(n.refNo) + '</td></tr><tr><th>Client / Prospect</th><td>' + escHtml(n.client) + '</td></tr><tr><th>Status</th><td>' + escHtml(n.status) + '</td></tr><tr><th>Timestamp</th><td>' + escHtml(n.created) + '</td></tr><tr><th>Section</th><td>' + escHtml(n.tab) + '</td></tr><tr><th>Problem / Description</th><td>' + escHtml(n.problem || n.detail) + '</td></tr></table></body></html>';
+    const w = window.open('', '_blank');
+    if (w) { w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 400); }
+    else { const url = URL.createObjectURL(new Blob([html], { type: 'text/html' })); window.open(url, '_blank'); }
+  };
   const urgentCount = prospectEnquiries.filter((r: any) => r.status === 'New').length;
   const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
   const recentRows = [
@@ -724,7 +740,7 @@ function StaffPage() {
   }
 
   return (
-    <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100vh', width: '100%', maxWidth: '1280px', margin: '0 auto', background: '#04070f' }}>
+    <div className="staffShell" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '240px 1fr', minHeight: '100dvh', width: '100vw', maxWidth: '100%', height: '100dvh', margin: 0, borderRadius: 0, background: '#04070f' }}>
       <div className="staffWallpaper" aria-hidden="true" />
       {navOpen && <div className="staffBackdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <aside className={'staffSidebar' + (navOpen ? ' open' : '')} style={{
@@ -791,13 +807,14 @@ function StaffPage() {
             </button>
           </div>
         </header>
-        {notifOpen && (
+        {notifOpen && (<>
+          <div className="notifBackdrop" aria-hidden="true" onClick={() => setNotifOpen(false)} />
           <div className="notifPanel" role="dialog" aria-label="Notifications">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
               <h2 style={{ margin: 0, fontSize: 16, color: '#ffffff' }}>Notifications</h2>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <button type="button" className="glassBtn glassBtnOutline" onClick={() => setNotifRead(notifications.map(n => n.id))} style={{ fontSize: 12, padding: '6px 12px' }}>Mark all read</button>
-                <button type="button" className="glassBtn glassBtnOutline" aria-label="Close notifications" onClick={() => setNotifOpen(false)} style={{ fontSize: 12, padding: '6px 10px' }}><X size={14} /></button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative', zIndex: 60 }}>
+                <button type="button" className="glassBtn glassBtnOutline" onClick={markAllRead} style={{ fontSize: 12, padding: '6px 12px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>Mark all read</button>
+                <button type="button" className="notifCloseBtn glassBtn glassBtnOutline" aria-label="Close notifications" onClick={() => setNotifOpen(false)} style={{ fontSize: 12, padding: '6px 10px' }}><X size={14} /></button>
               </div>
             </div>
             <p style={{ color: '#dbeafe', fontSize: 12, margin: '0 0 14px' }}>{unreadCount} unread · prospect enquiries, SLA timers, contract faults open 5+ days, pending invoices</p>
@@ -805,11 +822,63 @@ function StaffPage() {
               <div className="notifItem"><b style={{ color: '#ffffff', fontSize: 13 }}>All caught up</b><div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>No new prospect enquiries, SLA dues, aged contract faults, or pending invoices.</div></div>
             ) : notifications.map(n => (
               <div key={n.id} className="notifItem" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1 }}>
-                <div style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ''}</div>
+                <div style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</div>
                 <div style={{ color: '#ffffff', fontWeight: 600, fontSize: 13, marginTop: 4 }}>{n.title}</div>
                 <div style={{ color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</div>
               </div>
             ))}
+            <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setNotifCenterOpen(true); setNotifOpen(false); setSelectedNotifId(notifications[0]?.id || null); }} style={{ width: '100%', marginTop: 14, padding: '10px 16px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>View Details</button>
+          </div>
+        </>)}
+        {notifCenterOpen && (
+          <div className="notifCenter" role="dialog" aria-label="Notifications Center">
+            <div className="notifCenterInner">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', background: '#ffffff' }} />
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 20, color: '#ffffff' }}>Notifications Center</h2>
+                    <p style={{ margin: '4px 0 0', color: '#dbeafe', fontSize: 13 }}>{unreadCount} unread · click a notification to inspect it</p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="glassBtn glassBtnOutline" onClick={markAllRead} style={{ fontSize: 13, padding: '8px 14px', cursor: 'pointer' }}>Mark all read</button>
+                  <button type="button" className="notifCloseBtn glassBtn glassBtnOutline" aria-label="Close notifications center" onClick={() => setNotifCenterOpen(false)} style={{ fontSize: 13, padding: '8px 12px' }}><X size={16} /></button>
+                </div>
+              </div>
+              <div className="notifCenterGrid">
+                <div className="notifCenterList">
+                  {notifications.length === 0 ? <div className="notifItem"><b style={{ color: '#ffffff' }}>All caught up</b><div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>No notifications right now.</div></div> : notifications.map(n => (
+                    <button key={n.id} type="button" className={'notifCenterItem' + (selectedNotif && selectedNotif.id === n.id ? ' selected' : '')} style={{ opacity: notifRead.includes(n.id) ? 0.65 : 1 }} onClick={() => { setSelectedNotifId(n.id); markOneRead(n.id); }}>
+                      <span style={{ display: 'block', fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</span>
+                      <span style={{ display: 'block', color: '#ffffff', fontWeight: 600, fontSize: 14, marginTop: 4 }}>{n.title}</span>
+                      <span style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="notifCenterDetail">
+                  {selectedNotif ? (<>
+                    <div style={{ fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: '#7dd3fc', fontWeight: 700 }}>{selectedNotif.kind}</div>
+                    <h3 style={{ margin: '8px 0 12px', color: '#ffffff', fontSize: 18 }}>{selectedNotif.title}</h3>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+                      <tbody>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe', width: 170 }}>Work Order / Reference</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.refNo}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Client / Prospect</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.client}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Status</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.status}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Timestamp</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.created}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Section</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.tab}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe', verticalAlign: 'top' }}>Problem / Description</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.problem}</td></tr>
+                      </tbody>
+                    </table>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+                      <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setTab(selectedNotif.tab); setNotifCenterOpen(false); }} style={{ padding: '10px 16px', cursor: 'pointer' }}>Open {selectedNotif.tab} tab</button>
+                      <button type="button" className="glassBtn glassBtnOutline" onClick={() => markOneRead(selectedNotif.id)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Mark read</button>
+                      <button type="button" className="glassBtn glassBtnOutline" onClick={() => exportNotifPdf(selectedNotif)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Export PDF</button>
+                    </div>
+                  </>) : <p style={{ color: '#dbeafe' }}>Select a notification.</p>}
+                </div>
+              </div>
+            </div>
           </div>
         )}
         {tabContent}
