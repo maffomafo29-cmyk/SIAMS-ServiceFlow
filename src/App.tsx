@@ -578,10 +578,10 @@ function StaffPage() {
   const urgentCount = prospectEnquiries.filter((r: any) => r.status === 'New').length;
   const overdue5 = unresolvedList.filter((r: any) => (daysOpen(r) ?? 0) > 5).length;
   const recentRows = [
-    ...prospectEnquiries.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Prospect enquiry — ' + (r.request || r.wo_number || 'Enquiry received'), client: rowName(r), status: rowStatus(r) })),
-    ...contractRows.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Contract fault — ' + (r.request || r.wo_number || 'Fault filed'), client: contractClientLabel(r), status: rowStatus(r) })),
-    ...(live.quotes || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.job || r.description || ('Quotation ' + (r.id || '')), client: rowName(r), status: rowStatus(r) })),
-    ...(live.invoices || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Invoice ' + (r.invoice_number || ''), client: rowName(r), status: rowStatus(r) })),
+    ...prospectEnquiries.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Prospect enquiry — ' + (r.request || r.wo_number || 'Enquiry received'), client: rowName(r), status: rowStatus(r), refNo: r.wo_number || String(r.id||'—') })),
+    ...contractRows.map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Contract fault — ' + (r.request || r.wo_number || 'Fault filed'), client: contractClientLabel(r), status: rowStatus(r), refNo: r.wo_number || String(r.id||'—') })),
+    ...(live.quotes || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: r.job || r.description || ('Quotation ' + (r.id || '')), client: rowName(r), status: rowStatus(r), refNo: r.quote_number || String(r.id||'—') })),
+    ...(live.invoices || []).map((r: any) => ({ t: r.created_at, time: fmtTime(r), act: 'Invoice ' + (r.invoice_number || ''), client: rowName(r), status: rowStatus(r), refNo: r.invoice_number || String(r.id||'—') })),
   ].sort((a: any, b: any) => new Date(b.t || 0).getTime() - new Date(a.t || 0).getTime()).slice(0, 8);
 
 
@@ -822,8 +822,8 @@ function StaffPage() {
             </div>
           </div>
           <div className="glass glassCardCompact" style={{ marginTop: 16 }}>
-            {liveTable(['Time', 'Activity', 'Client', 'Status'],
-              recentRows.map((r: any) => [r.time, r.act, r.client, <span key="s" className="statNote">{r.status}</span>]),
+            {liveTable(['Time', 'Activity', 'Client', 'Status', ''],
+              recentRows.map((r: any) => [r.time, r.act, r.client, <span key="s" className="statNote">{r.status}</span>, pdfBtn('View PDF', { title: 'Activity', docType: 'Activity PDF', refNo: r.refNo || '—', client: r.client, clientLabel: 'Client', status: r.status, created: r.time, section: 'Dashboard', problem: String(r.act || 'Activity') })]),
               'No live records yet — new enquiries, quotations and invoices from Neon will appear here automatically.')}
           </div>
         </div>
@@ -835,7 +835,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
           {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status', ''],
-            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button>{pdfBtn('Export PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
+            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
             'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
@@ -845,9 +845,9 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Unresolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract-client fault tickets only (/clients portal): company · branch · reporter, WO number, Days Open badges, individual &amp; consolidated SIAMS RB PDFs.</p>
-          <div style={{ marginBottom: 12 }}>{pdfBtn('Export Consolidated PDF', { title: 'Consolidated Unresolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'UNRESOLVED-' + unresolvedList.length, client: 'Contract Clients (' + unresolvedList.length + ' open)', status: overdue5 + ' open >5 days', created: new Date().toLocaleString('en-GB'), section: 'Unresolved Issues', problem: unresolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' (' + (daysOpen(r) ?? '—') + 'd open)').join('\n') || 'No unresolved contract issues.' })}</div>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Consolidated Unresolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'UNRESOLVED-' + unresolvedList.length, client: 'Contract Clients (' + unresolvedList.length + ' open)', status: overdue5 + ' open >5 days', created: new Date().toLocaleString('en-GB'), section: 'Unresolved Issues', problem: unresolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' (' + (daysOpen(r) ?? '—') + 'd open)').join('\n') || 'No unresolved contract issues.' })}</div>
           {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status', ''],
-            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('Export PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
+            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('View PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
             'No unresolved contract issues — everything is resolved.')}
         </div>
       );
@@ -857,8 +857,9 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Consolidated Resolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'RESOLVED-' + resolvedList.length, client: 'Contract Clients (' + resolvedList.length + ' resolved)', status: 'Resolved', created: new Date().toLocaleString('en-GB'), section: 'Resolved Issues', problem: resolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' — ' + (r.technician || 'Technician TBC')).join('\n') || 'No resolved contract issues.' })}</div>
           {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating Invoice...' : 'Generate Invoice'}</button>{pdfBtn('Export PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating Invoice...' : 'Generate Invoice'}</button>{pdfBtn('View PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
             'No resolved contract issues yet.')}
         </div>
       );
@@ -885,7 +886,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Invoices</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Edit invoices and send via WhatsApp / Email. Payment status tracked live.</p>
           {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status', ''],
-            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="wfPill active" style={{ cursor: 'default' }}>{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openInvoiceEditor(r)}>Edit</button>{pdfBtn('Export PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: itemsSummaryText(r.items || []) || String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Total (K)', String(r.total ?? '—')]], items: (r.items || []).map((it: any) => ({ description: it.description, quantity: it.quantity || 1, unitPrice: fmtK(it.unit_price), total: fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0)) })) })}</span>]),
+            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="wfPill active" style={{ cursor: 'default' }}>{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openInvoiceEditor(r)}>Edit</button>{pdfBtn('View PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: itemsSummaryText(r.items || []) || String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Total (K)', String(r.total ?? '—')]], items: (r.items || []).map((it: any) => ({ description: it.description, quantity: it.quantity || 1, unitPrice: fmtK(it.unit_price), total: fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0)) })) })}</span>]),
             'No invoices yet — generate one from a resolved issue.')}
         </div>
       );
@@ -895,6 +896,7 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Services &amp; Products — Price Catalog</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing. Add, edit or delete services and parts — prices pull live into quotations and invoices.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Services & Products Price List', docType: 'Price Catalog PDF', refNo: 'CATALOG-' + (live.catalog||[]).length, client: 'SIAMS RB Price Catalog (' + (live.catalog||[]).length + ' items)', status: 'Current', created: new Date().toLocaleString('en-GB'), section: 'Services & Products', problem: (live.catalog||[]).map((r: any) => (r.category||'Item') + ' — ' + (r.name||'—') + ' — ' + fmtK(r.unit_price) + ' / ' + (r.unit||'each')).join('\n') || 'No catalog items yet.' })}</div>
           <form onSubmit={saveCatalogItem} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
             <label>Category<select className="wfInput" value={catalogDraft.category} onChange={(e) => setCatalogDraft({ ...catalogDraft, category: e.target.value })}><option>Service</option><option>Product</option></select></label>
             <label style={{ flex: '1 1 220px' }}>Name<input className={'wfInput' + (catMissing.name ? ' wfInputBad' : '')} value={catalogDraft.name} onChange={(e) => { setCatalogDraft({ ...catalogDraft, name: e.target.value }); if (catMissing.name) setCatMissing({ ...catMissing, name: false }); }} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
@@ -906,7 +908,7 @@ function StaffPage() {
           </form>
           {catMsg && <div role="alert" className="wfBanner wfBannerErr" style={{ marginBottom: 14 }}>{catMsg}</div>}
           {liveTable(['Category', 'Item', 'Code', 'Unit', 'Price (K)', ''],
-            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
+            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{pdfBtn('View PDF', { title: 'Catalog Item', docType: 'Services & Products PDF', refNo: r.code || String(r.id||'—'), client: r.name || '—', clientLabel: 'Item', site: r.category || '', status: r.category || 'Active', created: fmtTime(r), section: 'Services & Products', problem: String(r.name || 'Catalog item'), extraRows: [['Code', r.code || '—'], ['Unit', r.unit || 'each'], ['Price (K)', fmtK(r.unit_price)]] })}<button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
             'No catalog items yet — the 10 standard HVAC & Refrigeration items seed automatically, or add your first item above.')}
         </div>
       );
@@ -916,9 +918,58 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Contract Clients</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract companies fault-reporting from the /clients portal.</p>
-          {liveTable(['Company', 'Site', 'Address', 'Status'],
-            (live.companies || []).map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.address || '—', r.status || 'Active']),
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Contract Clients', docType: 'Contract Clients PDF', refNo: 'CLIENTS-' + (live.companies||[]).length, client: 'Contract Clients (' + (live.companies||[]).length + ')', status: 'Active register', created: new Date().toLocaleString('en-GB'), section: 'Contract Clients', problem: (live.companies||[]).map((r: any) => rowName(r) + ' — ' + (r.site || r.branch_name || '—') + ' — ' + (r.address || '—')).join('\n') || 'No contract clients yet.' })}</div>
+          {liveTable(['Company', 'Site', 'Address', 'Status', ''],
+            (live.companies || []).map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.address || '—', r.status || 'Active', pdfBtn('View PDF', { title: 'Contract Client', docType: 'Contract Client PDF', refNo: String(r.id || rowName(r)), client: rowName(r), clientLabel: 'Company', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: r.status || 'Active', created: fmtTime(r), section: 'Contract Clients', problem: String(r.address || r.site || 'Contract client'), extraRows: [['Site', r.site || r.branch_name || '—']] })]),
             'No contract clients yet.')}
+        </div>
+      );
+      break;
+    case 'Equipment':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Equipment</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Installed equipment register — types, sites and service status from live records.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Equipment Register', docType: 'Equipment PDF', refNo: 'EQUIPMENT-' + (live.equipment||[]).length, client: 'SIAMS RB Equipment (' + (live.equipment||[]).length + ' items)', status: 'Current register', created: new Date().toLocaleString('en-GB'), section: 'Equipment', problem: (live.equipment||[]).map((r: any) => (r.equipment_type || r.type || r.name || 'Equipment') + ' — ' + rowName(r) + ' — ' + (r.site || '—') + ' — ' + rowStatus(r)).join('\n') || 'No equipment records yet.' })}</div>
+          {liveTable(['Equipment', 'Client', 'Site', 'Status', ''],
+            (live.equipment || []).map((r: any) => [r.equipment_type || r.type || r.name || '—', rowName(r), r.site || '—', rowStatus(r), pdfBtn('View PDF', { title: 'Equipment', docType: 'Equipment PDF', refNo: String(r.serial_number || r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Equipment', problem: String(r.equipment_type || r.type || r.name || 'Equipment'), extraRows: [['Serial', r.serial_number || '—'], ['Technician', r.technician || '—']] })]),
+            'No equipment records yet.')}
+        </div>
+      );
+      break;
+    case 'Maintenance':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Maintenance</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Planned and completed maintenance on installed equipment — service schedules and next-due items.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Maintenance Schedule', docType: 'Maintenance PDF', refNo: 'MAINTENANCE-' + (live.equipment||[]).length, client: 'SIAMS RB Maintenance (' + (live.equipment||[]).length + ' items)', status: 'Current schedule', created: new Date().toLocaleString('en-GB'), section: 'Maintenance', problem: (live.equipment||[]).map((r: any) => (r.equipment_type || r.type || r.name || 'Equipment') + ' — ' + rowName(r) + ' — next: ' + (r.next_service_due || r.next_service || 'TBC') + ' — ' + rowStatus(r)).join('\n') || 'No maintenance records yet.' })}</div>
+          {liveTable(['Equipment', 'Client', 'Site', 'Next Service', 'Status', ''],
+            (live.equipment || []).map((r: any) => [r.equipment_type || r.type || r.name || '—', rowName(r), r.site || '—', r.next_service_due || r.next_service || 'TBC', rowStatus(r), pdfBtn('View PDF', { title: 'Maintenance', docType: 'Maintenance PDF', refNo: String(r.serial_number || r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Maintenance', problem: String(r.equipment_type || r.type || r.name || 'Equipment maintenance'), extraRows: [['Next Service', r.next_service_due || r.next_service || 'TBC'], ['Serial', r.serial_number || '—']] })]),
+            'No maintenance records yet.')}
+        </div>
+      );
+      break;
+    case 'Jobs':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Jobs</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>All contract-client jobs (work orders) — open and completed.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Jobs Register', docType: 'Consolidated Work Order PDF', refNo: 'JOBS-' + contractRows.length, client: 'Contract Jobs (' + contractRows.length + ')', status: contractRows.length + ' jobs', created: new Date().toLocaleString('en-GB'), section: 'Jobs', problem: contractRows.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' — ' + rowStatus(r)).join('\n') || 'No jobs yet.' })}</div>
+          {liveTable(['Work Order', 'Client', 'Request', 'Technician', 'Status', ''],
+            contractRows.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', r.technician || '—', rowStatus(r), pdfBtn('View PDF', { title: 'Job', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Jobs', problem: String(r.request || r.subject || r.message || 'Contract job'), extraRows: [['Technician', r.technician || '—']] })]),
+            'No jobs yet.')}
+        </div>
+      );
+      break;
+    case 'Clients':
+      tabContent = (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Clients</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>All registered clients and prospects from live records.</p>
+          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Clients Register', docType: 'Clients PDF', refNo: 'CLIENTS-ALL-' + ((live.customers||[]).length + (live.companies||[]).length), client: 'SIAMS RB Clients', status: 'Current register', created: new Date().toLocaleString('en-GB'), section: 'Clients', problem: [...(live.customers||[]), ...(live.companies||[])].map((r: any) => rowName(r) + ' — ' + (r.site || r.branch_name || '—') + ' — ' + (r.contact || r.phone || r.email || '—')).join('\n') || 'No clients yet.' })}</div>
+          {liveTable(['Client', 'Site', 'Contact', 'Status', ''],
+            [...(live.customers || []), ...(live.companies || [])].map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.contact || r.phone || r.email || '—', r.status || 'Active', pdfBtn('View PDF', { title: 'Client', docType: 'Client PDF', refNo: String(r.id || rowName(r)), client: rowName(r), clientLabel: 'Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Clients', problem: String(r.address || r.site || 'Client record') })]),
+            'No clients yet.')}
         </div>
       );
       break;
@@ -926,7 +977,8 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#ffffff' }}>Google Reviews</h2>
-          <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>Review campaigns and customer satisfaction follow-ups appear here once live records are captured.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 14px', fontSize: 13 }}>Review campaigns and customer satisfaction follow-ups appear here once live records are captured.</p>
+          {pdfBtn('View PDF', { title: 'Google Reviews Summary', docType: 'Reviews PDF', refNo: 'REVIEWS', client: 'SIAMS RB Customer Reviews', status: 'Summary', created: new Date().toLocaleString('en-GB'), section: 'Google Reviews', problem: 'Customer review campaigns and satisfaction follow-ups for SIAMS RB Engineering & Refrigeration, Lusaka, Zambia.' })}
         </div>
       );
       break;
@@ -934,7 +986,8 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#ffffff' }}>{tab}</h2>
-          <p style={{ color: '#dbeafe', margin: 0 }}>{tab} module — SIAMS RB Staff Operations. Live records from Neon Postgres appear here.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 14px' }}>{tab} module — SIAMS RB Staff Operations. Live records from Neon Postgres appear here.</p>
+          {pdfBtn('View PDF', { title: tab + ' Summary', docType: tab + ' PDF', refNo: tab.toUpperCase(), client: 'SIAMS RB ' + tab, status: 'Summary', created: new Date().toLocaleString('en-GB'), section: tab, problem: tab + ' module summary for SIAMS RB Engineering & Refrigeration, Lusaka, Zambia.' })}
         </div>
       );
   }
@@ -1118,7 +1171,7 @@ function StaffPage() {
                       ) : (
                         <button type="button" className="glassBtn glassBtnOutline" onClick={() => toggleOneRead(selectedNotif.id)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Mark read</button>
                       )}
-                      <button type="button" className="glassBtn glassBtnOutline" onClick={() => exportNotifPdf(selectedNotif)} style={{ padding: '10px 16px', cursor: 'pointer' }}>Export PDF</button>
+                      <button type="button" className="glassBtn glassBtnOutline" onClick={() => exportNotifPdf(selectedNotif)} style={{ padding: '10px 16px', cursor: 'pointer' }}>View PDF</button>
                     </div>
                   </>) : <p style={{ color: '#dbeafe' }}>Select a notification.</p>}
                 </div>
@@ -1229,7 +1282,7 @@ function StaffPage() {
             </div>
             <div className="wfActions">
               <button type="button" className="primaryBtn" disabled={invBusy} onClick={() => saveInvoice()} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: invBusy ? 0.6 : 1 }}>{invBusy ? 'Saving Invoice...' : 'Save Invoice'}</button>
-              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => invoicePdf(invoiceEditor, invItems)}>Export PDF</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => invoicePdf(invoiceEditor, invItems)}>View PDF</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceWhatsApp(invoiceEditor, invItems)}>Send via WhatsApp</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceEmail(invoiceEditor, invItems)}>Send via Email</button>
             </div>
@@ -1287,7 +1340,7 @@ function StaffPage() {
             </div>
             <div className="wfActions">
               <button type="button" className="primaryBtn" disabled={quoteBusy} onClick={saveQuote} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: quoteBusy ? 0.6 : 1 }}>{quoteBusy ? 'Creating Quotation...' : 'Create Quotation'}</button>
-              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => exportQuotePdf(savedQuote || { ...quoteDraft, job: quoteDraft.job }, quoteItems)}>Export PDF</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => exportQuotePdf(savedQuote || { ...quoteDraft, job: quoteDraft.job }, quoteItems)}>View PDF</button>
             </div>
           </div>
         </div>
