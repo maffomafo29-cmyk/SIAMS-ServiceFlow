@@ -3,6 +3,41 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 
+
+// --- Route-specific PWA manifest + install title (locks installed PWA to its portal) ---
+export function applyRouteManifest(): void {
+  try {
+    const p = window.location.pathname;
+    let manifest = '/manifest.webmanifest';
+    let title: string | null = null;
+    if (p === '/clients' || p.startsWith('/clients/')) {
+      manifest = '/manifest-clients.webmanifest';
+      title = 'SIAMS RB \u2014 Client Fault Portal';
+    } else if (p === '/staff' || p.startsWith('/staff/')) {
+      manifest = '/manifest-staff.webmanifest';
+      title = 'SIAMS RB \u2014 Staff Workspace';
+    }
+    let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'manifest';
+      document.head.appendChild(link);
+    }
+    if (link.getAttribute('href') !== manifest) link.setAttribute('href', manifest);
+    let theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!theme) { theme = document.createElement('meta'); theme.name = 'theme-color'; document.head.appendChild(theme); }
+    theme.content = '#0a1226';
+    if (title) {
+      document.title = title;
+      let apple = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+      if (!apple) { apple = document.createElement('meta'); apple.name = 'apple-mobile-web-app-title'; document.head.appendChild(apple); }
+      apple.content = title;
+    }
+  } catch {}
+}
+applyRouteManifest();
+window.addEventListener('popstate', applyRouteManifest);
+
 // --- Global error handlers: make crashes visible instead of blank white screen ---
 function showErrorOnScreen(message: string) {
   const root = document.getElementById('root');

@@ -1,0 +1,24 @@
+{
+  "name": "SIAMS RB — Staff Workspace",
+  "short_name": "SIAMS Staff",
+  "description": "SIAMS RB Engineering & Refrigeration internal staff workspace",
+  "start_url": "/staff",
+  "scope": "/staff",
+  "display": "standalone",
+  "background_color": "#04070f",
+  "theme_color": "#0a1226",
+  "icons": [
+    {
+      "src": "/siams-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/siams-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

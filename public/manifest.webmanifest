@@ -1,17 +1,23 @@
 {
-  "name": "SIAMS ServiceFlow",
-  "short_name": "SIAMS",
+  "name": "SIAMS RB Service Flow",
+  "short_name": "SIAMS RB",
   "description": "SIAMS RB Engineering & Refrigeration service flow",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#081d32",
-  "theme_color": "#081d32",
+  "background_color": "#04070f",
+  "theme_color": "#0a1226",
   "icons": [
     {
       "src": "/siams-logo.png",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/siams-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
