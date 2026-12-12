@@ -64,7 +64,27 @@ async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
 
 // ========== WEB PUSH (web-push library + VAPID) ==========
 const VAPID_PUBLIC_KEY = String(process.env.VAPID_PUBLIC_KEY || '').trim();
-const VAPID_PRIVATE_KEY = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+// web-push expects the raw 32-byte private scalar (base64url). A DER/PKCS8
+// encoded key (138 bytes) makes every send throw "Vapid private key should
+// be 32 bytes long when decoded" — normalize both formats to raw scalar.
+function normalizeVapidPrivateKey(raw: string): string {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  try {
+    const decoded = Buffer.from(v.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    if (decoded.length === 32) return v; // already raw scalar
+    const key = crypto.createPrivateKey({ key: decoded, format: 'der', type: 'pkcs8' });
+    const jwk: any = key.export({ format: 'jwk' });
+    if (jwk && jwk.d) return String(jwk.d).trim();
+  } catch { /* fall through */ }
+  try {
+    const key = crypto.createPrivateKey(v);
+    const jwk: any = key.export({ format: 'jwk' });
+    if (jwk && jwk.d) return String(jwk.d).trim();
+  } catch { /* fall through */ }
+  return v;
+}
+const VAPID_PRIVATE_KEY = normalizeVapidPrivateKey(process.env.VAPID_PRIVATE_KEY || '');
 const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || 'mailto:siamsrb@outlook.com').trim();
 
 const vapidDetails = {
@@ -105,11 +125,12 @@ async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
     const code = err && err.statusCode;
     if ([400, 403, 404, 410].includes(code)) {
       await neonSql(`DELETE FROM sf_push_subscriptions WHERE endpoint = $1`, [sub.endpoint]);
-      return 'gone';
+      return 'gone:' + code + ':' + String((err && err.message) || err).slice(0, 120);
     }
-    if (!code) console.error('push send error', String((err && err.message) || err).slice(0, 160));
-    if (code && ![400, 403, 404, 410].includes(code)) console.error('push send non-cleanup error', code, String((err && err.message) || err).slice(0, 160));
-    return 'failed';
+    const detail = String((err && err.message) || err).slice(0, 160);
+    if (!code) console.error('push send error', detail);
+    if (code && ![400, 403, 404, 410].includes(code)) console.error('push send non-cleanup error', code, detail);
+    return 'failed:' + (code || 'ERR') + ':' + detail;
   }
 }
 
@@ -124,7 +145,7 @@ async function sendPushToAll(title: string, bodyText: string, urlPath: string = 
       try {
         const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/apple-touch-icon.png', badge: '/icon-192.png', url: urlPath, tag: 'siams-' + Date.now() });
         if (r === 'sent') sent++;
-        else { failed++; errors.push(`sub ${sub.endpoint}: ${r}`); }
+        else { failed++; let host = ''; try { host = new URL(String(sub.endpoint)).host; } catch { host = 'unknown-host'; } errors.push(`[${host}] ${r}`); }
       } catch (err: any) {
         failed++; errors.push(`exception for ${sub.endpoint}: ${err.message}`);
       }
@@ -1321,7 +1342,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const authUser: any = await requireAuthUser(req);
         if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
         const result: any = await sendPushToAllStaff('SIAMS RB push test', 'Device alerts are working — new enquiries will pop up here.', '/staff');
-        res.status(200).json({ ok: true, sent: result.sent, failed: result.failed, errors: result.errors });
+        res.status(200).json({ ok: true, sent: result.sent, failed: result.failed, total: result.total, errors: result.errors });
         return;
       }
 

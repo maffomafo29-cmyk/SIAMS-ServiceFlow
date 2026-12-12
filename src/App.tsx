@@ -746,16 +746,18 @@ function StaffPage() {
       // Step 3: Immediately fire test push, show exact result
       try {
         const testResp: any = await apiPost('/api/push/test', {});
-        if (testResp?.ok && testResp.sent > 0) {
-          showToast('success', '✓ Test notification delivered to your device (' + testResp.sent + '). Check your phone/PC.');
-          setPushMsg('Device Alerts Active ✓ — test alert delivered to ' + testResp.sent + ' device(s).');
-        } else if (testResp?.ok && testResp.sent === 0) {
-          const errMsg = (testResp.errors && testResp.errors.length ? testResp.errors.join('; ') : 'no valid subscription on server');
-          showToast('error', '✗ Test push failed: ' + errMsg);
-          setPushMsg('Device Alerts Active ✓ — subscribed, but test push failed: ' + errMsg.slice(0, 120));
+        const tp: any = (testResp?.data && typeof testResp.data === 'object') ? testResp.data : testResp;
+        if (testResp?.ok && tp.sent > 0) {
+          showToast('success', '✓ Test notification delivered to your device (' + tp.sent + '). Check your phone/PC.');
+          setPushMsg('Device Alerts Active ✓ — test alert delivered to ' + tp.sent + ' device(s).');
+        } else if (testResp?.ok && tp.sent === 0) {
+          const errMsg = (tp.errors && tp.errors.length ? tp.errors.join('; ') : 'no valid subscription on server (sent 0 of ' + (tp.total ?? 0) + ')');
+          showToast('error', '✗ Test push failed: ' + errMsg.slice(0, 300));
+          setPushMsg('Device Alerts Active ✓ — subscribed, but test push failed: ' + errMsg.slice(0, 300));
         } else {
-          showToast('error', '✗ Test push failed: ' + (testResp?.error || 'server error'));
-          setPushMsg('Device Alerts Active ✓ — subscribed, but test push could not be sent.');
+          const errMsg = testResp?.error || tp?.error || ('HTTP ' + (testResp?.status || 'unknown'));
+          showToast('error', '✗ Test push failed: ' + String(errMsg).slice(0, 300));
+          setPushMsg('Device Alerts Active ✓ — subscribed, but test push could not be sent: ' + String(errMsg).slice(0, 300));
         }
       } catch (e) {
         showToast('error', '✗ Test push error: ' + String(e?.message || e).slice(0, 120));
@@ -777,16 +779,18 @@ function StaffPage() {
     setPushBusy(true); setPushMsg('');
     try {
       const resp: any = await apiPost('/api/push/test', {});
-      if (resp?.ok && resp.sent > 0) {
-        showToast('success', '✓ Test notification delivered to your device (' + resp.sent + ').');
+      const rp: any = (resp?.data && typeof resp.data === 'object') ? resp.data : resp;
+      if (resp?.ok && rp.sent > 0) {
+        showToast('success', '✓ Test notification delivered to your device (' + rp.sent + ').');
         setPushMsg('Test alert delivered — check your phone/PC now.');
-      } else if (resp?.ok && resp.sent === 0) {
-        const errMsg = (resp.errors && resp.errors.length ? resp.errors.join('; ') : 'no valid subscription on server');
-        showToast('error', '✗ Test push failed: ' + errMsg);
-        setPushMsg('Test push failed: ' + errMsg.slice(0, 120));
+      } else if (resp?.ok && rp.sent === 0) {
+        const errMsg = (rp.errors && rp.errors.length ? rp.errors.join('; ') : 'no valid subscription on server (sent 0 of ' + (rp.total ?? 0) + ')');
+        showToast('error', '✗ Test push failed: ' + errMsg.slice(0, 300));
+        setPushMsg('Test push failed: ' + errMsg.slice(0, 300));
       } else {
-        showToast('error', '✗ Test push failed: ' + (resp?.error || 'server error'));
-        setPushMsg('Test alert failed: ' + (resp?.error || 'server error'));
+        const errMsg = resp?.error || rp?.error || ('HTTP ' + (resp?.status || 'unknown'));
+        showToast('error', '✗ Test push failed: ' + String(errMsg).slice(0, 300));
+        setPushMsg('Test alert failed: ' + String(errMsg).slice(0, 300));
       }
     } finally { setPushBusy(false); }
   };

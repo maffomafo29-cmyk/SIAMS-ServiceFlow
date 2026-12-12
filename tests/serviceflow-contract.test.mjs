@@ -181,6 +181,17 @@ describe('ServiceFlow Contract Tests', () => {
       assert.ok(cssSrc.includes('z-index: 25'), 'pill z-index must be 25');
       assert.ok(cssSrc.includes('rgba(239, 68, 68, 0.65)'), 'pill shadow must match spec');
     });
+    it('normalizes DER VAPID private key and surfaces exact push errors', async () => {
+      const src = apiSource();
+      assert.ok(src.includes('normalizeVapidPrivateKey'), 'DER private key must be normalized to raw scalar');
+      assert.ok(src.includes("format: 'der'"), 'normalizer must parse PKCS8 DER');
+      assert.ok(src.includes("return 'failed:'"), 'per-subscription failure must include code+message');
+      assert.ok(src.includes('total: result.total'), '/api/push/test must return total');
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      assert.ok(appSrc.includes('testResp?.data'), 'enable flow must unwrap apiPost data envelope');
+      assert.ok(appSrc.includes('resp?.data'), 'send-test flow must unwrap apiPost data envelope');
+      assert.ok(!appSrc.includes('Test push failed: ' + "' + (resp?.error || 'server error')"), 'bare server error fallback must be gone');
+    });
   });
 
 });
