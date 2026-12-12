@@ -4,6 +4,43 @@ import App from './App';
 import './index.css';
 
 
+// --- iPhone standalone route lock ---
+// - Visiting /staff or /clients records siams_installed_portal and NEVER
+//   rewrites window.location.pathname (iOS bookmarks the exact URL).
+// - Visiting / in a NORMAL browser tab resets the stored portal to '/'.
+// - Standalone launch at '/' (home-screen icon) replaceState-redirects to
+//   the stored portal BEFORE App first reads the route, so the installed
+//   app opens permanently on /staff or /clients.
+export function isStandaloneLaunch(): boolean {
+  try {
+    const navStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    return navStandalone || window.matchMedia('(display-mode: standalone)').matches;
+  } catch { return false; }
+}
+
+export function lockInstalledPortal(): void {
+  try {
+    const raw = window.location.pathname;
+    const base = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
+    if (base === '/staff' || base.startsWith('/staff/')) {
+      localStorage.setItem('siams_installed_portal', '/staff');
+    } else if (base === '/clients' || base.startsWith('/clients/')) {
+      localStorage.setItem('siams_installed_portal', '/clients');
+    }
+    if (base === '/') {
+      if (!isStandaloneLaunch()) {
+        localStorage.setItem('siams_installed_portal', '/');
+      } else {
+        const stored = localStorage.getItem('siams_installed_portal');
+        if (stored === '/staff' || stored === '/clients') {
+          window.history.replaceState({}, '', stored);
+        }
+      }
+    }
+  } catch {}
+}
+lockInstalledPortal();
+
 // --- Route-specific PWA manifest + install title (locks installed PWA to its portal) ---
 export function applyRouteManifest(): void {
   try {

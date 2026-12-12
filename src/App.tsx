@@ -1353,19 +1353,25 @@ function StaffPage() {
 // ============================================================
 // ROUTE RESOLVER — three strictly isolated pages
 // ============================================================
-export default function App() {
-  const [route, setRoute] = useState<string>('');
+// Normalize only for route STATE — window.location.pathname is NEVER
+// rewritten here, so /staff and /clients URLs stay bookmarkable by iOS.
+function normalizeRoute(p: string): string {
+  const base = p.length > 1 ? p.replace(/\/+$/, '') : p;
+  if (base === '/staff' || base.startsWith('/staff/')) return '/staff';
+  if (base === '/clients' || base.startsWith('/clients/')) return '/clients';
+  return '/';
+}
 
-  useEffect(() => {
-    const p = window.location.pathname;
-    if (p === '/clients' || p === '/staff' || p === '/') setRoute(p);
-    else window.history.replaceState({}, '', '/');
-  }, []);
+export default function App() {
+  const [route, setRoute] = useState<string>(() => normalizeRoute(window.location.pathname));
 
   useEffect(() => {
     const onPop = () => {
-      const p = window.location.pathname;
-      if (p === '/clients' || p === '/staff' || p === '/') setRoute(p);
+      const n = normalizeRoute(window.location.pathname);
+      try {
+        if (n === '/staff' || n === '/clients') localStorage.setItem('siams_installed_portal', n);
+      } catch {}
+      setRoute(n);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -1373,7 +1379,11 @@ export default function App() {
 
   function navigateTo(path: string) {
     window.history.pushState({}, '', path);
-    setRoute(path);
+    const n = normalizeRoute(path);
+    try {
+      if (n === '/staff' || n === '/clients') localStorage.setItem('siams_installed_portal', n);
+    } catch {}
+    setRoute(n);
   }
 
   // Strictly isolated — no cross-route links, no shared navigation
