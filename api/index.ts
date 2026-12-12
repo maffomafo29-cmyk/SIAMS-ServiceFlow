@@ -103,11 +103,12 @@ async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
     return 'sent';
   } catch (err: any) {
     const code = err && err.statusCode;
-    if (code === 404 || code === 410) {
+    if ([400, 403, 404, 410].includes(code)) {
       await neonSql(`DELETE FROM sf_push_subscriptions WHERE endpoint = $1`, [sub.endpoint]);
       return 'gone';
     }
     if (!code) console.error('push send error', String((err && err.message) || err).slice(0, 160));
+    if (code && ![400, 403, 404, 410].includes(code)) console.error('push send non-cleanup error', code, String((err && err.message) || err).slice(0, 160));
     return 'failed';
   }
 }

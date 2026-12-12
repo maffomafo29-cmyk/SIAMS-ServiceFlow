@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle, Snowflake, ThermometerSun, ShieldCheck } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
@@ -709,7 +709,7 @@ function StaffPage() {
         setPushMsg('On iPhone, tap Share → Add to Home Screen first, then tap Enable Device Alerts.');
         return;
       }
-      // Step a-c: register SW, await ready, request permission
+      // Step 1: register SW, await ready, request permission
       const keyResp: any = await apiGet('/api/push/vapid-public-key');
       const publicKey: string = keyResp?.data?.publicKey || keyResp?.data?.data?.publicKey || '';
       if (!publicKey) {
@@ -717,7 +717,6 @@ function StaffPage() {
         setPushMsg('Device alerts are not configured on the server yet.');
         return;
       }
-      // Register SW first, await ready
       const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       const permission = await Notification.requestPermission();
@@ -726,14 +725,15 @@ function StaffPage() {
         setPushMsg('Notification permission was not granted. Please allow notifications in browser settings and try again.');
         return;
       }
-      // Subscribe
-      let sub = await registration.pushManager.getSubscription();
-      if (!sub) {
-        sub = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(publicKey) as any,
-        });
+      // Step 2: Force clean unsubscribe -> fresh subscribe
+      const oldSub = await registration.pushManager.getSubscription();
+      if (oldSub) {
+        try { await oldSub.unsubscribe(); } catch { /* ignore */ }
       }
+      const sub = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey) as any,
+      });
       const resp: any = await apiPost('/api/push/subscribe', { subscription: sub.toJSON(), userAgent: navigator.userAgent });
       if (!resp?.ok) {
         setPushStatus('error');
@@ -741,17 +741,24 @@ function StaffPage() {
         return;
       }
       setPushStatus('subscribed');
-      setPushMsg('Device Alerts Active ✓ — verification push sending…');
+      setPushMsg('Device Alerts Active ✓ — test push sending…');
       localStorage.setItem('sf_push_active', 'true');
-      // Fire test push immediately
+      // Step 3: Immediately fire test push, show exact result
       try {
         const testResp: any = await apiPost('/api/push/test', {});
-        if (testResp?.ok) {
-          setPushMsg('Device Alerts Active ✓ — test alert sent! Check your phone/PC in the next few seconds.');
+        if (testResp?.ok && testResp.sent > 0) {
+          showToast('success', '✓ Test notification delivered to your device (' + testResp.sent + '). Check your phone/PC.');
+          setPushMsg('Device Alerts Active ✓ — test alert delivered to ' + testResp.sent + ' device(s).');
+        } else if (testResp?.ok && testResp.sent === 0) {
+          const errMsg = (testResp.errors && testResp.errors.length ? testResp.errors.join('; ') : 'no valid subscription on server');
+          showToast('error', '✗ Test push failed: ' + errMsg);
+          setPushMsg('Device Alerts Active ✓ — subscribed, but test push failed: ' + errMsg.slice(0, 120));
         } else {
-          setPushMsg('Device Alerts Active ✓ — subscribed, but test push failed: ' + (testResp?.error || 'server error'));
+          showToast('error', '✗ Test push failed: ' + (testResp?.error || 'server error'));
+          setPushMsg('Device Alerts Active ✓ — subscribed, but test push could not be sent.');
         }
       } catch (e) {
+        showToast('error', '✗ Test push error: ' + String(e?.message || e).slice(0, 120));
         setPushMsg('Device Alerts Active ✓ — subscribed. Test push could not be sent.');
       }
     } catch (err: any) {
@@ -769,11 +776,18 @@ function StaffPage() {
     if (pushBusy) return;
     setPushBusy(true); setPushMsg('');
     try {
-      const ok = await subscribePush(true);
-      if (!ok) { setPushMsg('Enable Device Alerts first, then send a test.'); return; }
       const resp: any = await apiPost('/api/push/test', {});
-      if (resp?.ok) setPushMsg('Test alert sent — it should pop up on this device in a few seconds.');
-      else setPushMsg('Test alert failed: ' + (resp?.error || 'server error'));
+      if (resp?.ok && resp.sent > 0) {
+        showToast('success', '✓ Test notification delivered to your device (' + resp.sent + ').');
+        setPushMsg('Test alert delivered — check your phone/PC now.');
+      } else if (resp?.ok && resp.sent === 0) {
+        const errMsg = (resp.errors && resp.errors.length ? resp.errors.join('; ') : 'no valid subscription on server');
+        showToast('error', '✗ Test push failed: ' + errMsg);
+        setPushMsg('Test push failed: ' + errMsg.slice(0, 120));
+      } else {
+        showToast('error', '✗ Test push failed: ' + (resp?.error || 'server error'));
+        setPushMsg('Test alert failed: ' + (resp?.error || 'server error'));
+      }
     } finally { setPushBusy(false); }
   };
 
@@ -786,6 +800,66 @@ function StaffPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loggedIn]);
+
+  // ---- 15-second live polling chime + native notification fallback ----
+  const lastSeenPollRef = useRef<number>(0);
+  const pollAudioRef = useRef<any>(null);
+  const playChime = useCallback(() => {
+    try {
+      if (!pollAudioRef.current) pollAudioRef.current = new ((window as any).AudioContext || (window as any).webkitAudioContext)();
+      const ctx = pollAudioRef.current;
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      [880, 1320].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.12, now + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.12 + 0.4);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + i * 0.12); osc.stop(now + i * 0.12 + 0.45);
+      });
+    } catch { /* silent */ }
+  }, []);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    // Seed lastSeenPollRef from localStorage (so first poll doesn't alert existing items)
+    try { lastSeenPollRef.current = Number(localStorage.getItem('sf_last_enquiry_ts') || '0') || 0; } catch { lastSeenPollRef.current = 0; }
+    const poll = async () => {
+      try {
+        const [guestResp, enqResp]: any[] = await Promise.all([apiGet('/api/guest_enquiries'), apiGet('/api/enquiries')]);
+        const guestRows: any[] = Array.isArray(guestResp?.data) ? guestResp.data : Array.isArray(guestResp?.data?.data) ? guestResp.data.data : [];
+        const enqRows: any[] = Array.isArray(enqResp?.data) ? enqResp.data : Array.isArray(enqResp?.data?.data) ? enqResp.data.data : [];
+        // Also include contract faults (guest rows with guest_type=contract are in guestRows already)
+        const newest = Math.max(0, ...guestRows.map((r: any) => r?.created_at ? new Date(r.created_at).getTime() : 0), ...enqRows.map((r: any) => r?.created_at ? new Date(r.created_at).getTime() : 0));
+        if (newest > lastSeenPollRef.current && lastSeenPollRef.current > 0) {
+          // New items arrived since last poll
+          playChime();
+          // Update live state (badge will increment via notifications recompute)
+          setLive((prev: any) => ({ ...prev, guest: guestRows.length ? guestRows : prev.guest, enquiries: enqRows.length ? enqRows : prev.enquiries }));
+          // Native Notification fallback when granted
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              const n = new Notification('SIAMS RB — New enquiry', { body: 'A new prospect enquiry or contract fault just arrived. Open /staff to review.', icon: '/apple-touch-icon.png', tag: 'siams-poll-' + newest });
+              n.onclick = () => { window.focus(); window.location.href = '/staff'; };
+            } catch { /* ignore */ }
+          }
+        } else if (newest > lastSeenPollRef.current) {
+          // First seed — just update state silently
+          setLive((prev: any) => ({ ...prev, guest: guestRows.length ? guestRows : prev.guest, enquiries: enqRows.length ? enqRows : prev.enquiries }));
+        }
+        if (newest > 0) {
+          lastSeenPollRef.current = newest;
+          try { localStorage.setItem('sf_last_enquiry_ts', String(newest)); } catch { /* ignore */ }
+        }
+      } catch { /* silent poll errors */ }
+    };
+    poll();
+    const id = setInterval(poll, 15000);
+    return () => clearInterval(id);
+  }, [loggedIn, playChime]);
 
   const nav: NavItem[] = [
     { name: 'Dashboard', icon: <LayoutDashboard size={17} /> },
@@ -1427,11 +1501,8 @@ function StaffPage() {
             </div>
             <p style={{ color: '#dbeafe', fontSize: 12, margin: '0 0 14px' }}>{unreadCount} unread · prospect enquiries, SLA timers, contract faults open 5+ days, pending invoices</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
-              {pushStatus === 'subscribed' ? (
-                <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>🔔 Device Alerts Active ✓</button>
-              ) : (
-                <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Enabling…' : '🔔 Enable Device Alerts'}</button>
-              )}
+              <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Working…' : '🔔 Enable / Refresh Device Alerts'}{pushStatus === 'subscribed' ? ' ✓' : ''}</button>
+              <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>📲 Send Test Alert</button>
               {pushMsg && <div role="status" style={{ color: pushStatus === 'subscribed' ? '#86efac' : '#fecaca', fontSize: 12 }}>{pushMsg}</div>}
             </div>
             {notifications.length === 0 ? (
