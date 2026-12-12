@@ -113,8 +113,8 @@ async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
     await sendNotification(subscription, JSON.stringify({
       title: payload.title || 'SIAMS RB Notification',
       body: payload.body || '',
-      icon: payload.icon || '/apple-touch-icon.png',
-      badge: payload.badge || '/icon-192.png',
+      icon: payload.icon || '/notification-icon-192.png',
+      badge: payload.badge || '/badge-96.png',
       tag: payload.tag || 'siams-notification',
       url: payload.url || '/staff',
       renotify: true,
@@ -143,7 +143,7 @@ async function sendPushToAll(title: string, bodyText: string, urlPath: string = 
     const errors: string[] = [];
     for (const sub of subs || []) {
       try {
-        const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/apple-touch-icon.png', badge: '/icon-192.png', url: urlPath, tag: 'siams-' + Date.now() });
+        const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/notification-icon-192.png', badge: '/badge-96.png', url: urlPath, tag: 'siams-' + Date.now() });
         if (r === 'sent') sent++;
         else { failed++; let host = ''; try { host = new URL(String(sub.endpoint)).host; } catch { host = 'unknown-host'; } errors.push(`[${host}] ${r}`); }
       } catch (err: any) {

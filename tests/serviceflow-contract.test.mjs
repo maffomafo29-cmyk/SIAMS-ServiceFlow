@@ -192,6 +192,18 @@ describe('ServiceFlow Contract Tests', () => {
       assert.ok(appSrc.includes('resp?.data'), 'send-test flow must unwrap apiPost data envelope');
       assert.ok(!appSrc.includes('Test push failed: ' + "' + (resp?.error || 'server error')"), 'bare server error fallback must be gone');
     });
+    it('push notifications use the SIAMS logo icon and transparent logo badge (no white square)', async () => {
+      const apiSrc = readFileSync(path.join(ROOT, 'api/index.ts'), 'utf8');
+      const swSrc = readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+      assert.ok(apiSrc.includes("badge: '/badge-96.png'"), 'api badge must be the transparent SIAMS logo badge');
+      assert.ok(apiSrc.includes("icon: '/notification-icon-192.png'"), 'api icon must be the SIAMS logo notification icon');
+      assert.ok(swSrc.includes("'/badge-96.png'"), 'sw badge must be the transparent SIAMS logo badge');
+      assert.ok(swSrc.includes("'/notification-icon-192.png'"), 'sw icon must be the SIAMS logo notification icon');
+      assert.ok(!swSrc.includes("'/icon-192.png'"), 'opaque square badge must be gone from sw');
+      const badge = readFileSync(path.join(ROOT, 'public/badge-96.png'));
+      assert.ok(badge.length > 1000, 'badge-96.png must exist');
+      assert.equal(badge[25], 6, 'badge-96.png must be a color-type PNG with alpha (RGBA)');
+    });
   });
 
 });

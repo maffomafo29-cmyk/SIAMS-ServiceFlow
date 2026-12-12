@@ -1,4 +1,4 @@
-/* SIAMS RB Service Worker — Web Push notifications for /staff v2 */
+/* SIAMS RB Service Worker — Web Push notifications for /staff v3 — SIAMS logo icon + transparent logo badge */
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
@@ -17,8 +17,8 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'SIAMS RB Notification';
   const options = {
     body: payload.body || 'You have a new SIAMS RB update.',
-    icon: payload.icon || '/apple-touch-icon.png',
-    badge: payload.badge || '/icon-192.png',
+    icon: payload.icon || '/notification-icon-192.png',
+    badge: payload.badge || '/badge-96.png',
     tag: payload.tag || 'siams-notification',
     renotify: true,
     timestamp: Date.now(),

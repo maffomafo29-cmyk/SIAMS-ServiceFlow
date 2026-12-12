@@ -846,7 +846,7 @@ function StaffPage() {
           // Native Notification fallback when granted
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             try {
-              const n = new Notification('SIAMS RB — New enquiry', { body: 'A new prospect enquiry or contract fault just arrived. Open /staff to review.', icon: '/apple-touch-icon.png', tag: 'siams-poll-' + newest });
+              const n = new Notification('SIAMS RB — New enquiry', { body: 'A new prospect enquiry or contract fault just arrived. Open /staff to review.', icon: '/notification-icon-192.png', badge: '/badge-96.png', tag: 'siams-poll-' + newest });
               n.onclick = () => { window.focus(); window.location.href = '/staff'; };
             } catch { /* ignore */ }
           }
