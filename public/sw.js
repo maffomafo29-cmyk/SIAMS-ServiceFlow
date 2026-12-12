@@ -1,4 +1,4 @@
-/* SIAMS RB Service Worker — Web Push notifications for /staff */
+/* SIAMS RB Service Worker — Web Push notifications for /staff v2 */
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
