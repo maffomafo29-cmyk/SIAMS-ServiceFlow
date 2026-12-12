@@ -1,4 +1,8 @@
-// SIAMS RB — $0/month Outlook IMAP/SMTP bridge (no Make.com, no middleman)
+// SIAMS RB — $0/month provider-agnostic IMAP/SMTP bridge (Gmail + Outlook, no Make.com)
+// Default Outlook: outlook.office365.com / smtp.office365.com. Gmail intake:
+// set SIAMS_INTAKE_EMAIL to the Gmail address (or IMAP_HOST/SMTP_HOST explicitly)
+// and Outlook auto-forwarding to that inbox still works — the original customer
+// is recovered from forwarded headers (see extractForwardedSender).
 // Service: siams-outlook-bridge (PM2: bridge/ecosystem.config.cjs; systemd alt in bridge/README.md)
 //
 // 1) IMAP poll (outlook.office365.com, TLS) every 15s: unseen mail in siamsrb@outlook.com
@@ -39,8 +43,24 @@ function loadEnvFile(file) {
 
 const env = { ...loadEnvFile(path.join(HERE, '.env.bridge')), ...loadEnvFile(path.join(HERE, '..', '.env.bridge')), ...process.env };
 const SERVICEFLOW_BASE_URL = (env.SERVICEFLOW_BASE_URL || 'https://siamsrb-serviceflow.vercel.app').replace(/\/$/, '');
-const OUTLOOK_EMAIL = env.SIAMS_OUTLOOK_EMAIL || 'siamsrb@outlook.com';
-const OUTLOOK_PASSWORD = env.SIAMS_OUTLOOK_PASSWORD || '';
+// Provider-agnostic intake config. New names win; legacy SIAMS_OUTLOOK_* still honoured.
+const INTAKE_EMAIL = env.SIAMS_INTAKE_EMAIL || env.SIAMS_OUTLOOK_EMAIL || env.MAIL_USER || 'siamsrb@outlook.com';
+const INTAKE_PASSWORD = env.SIAMS_INTAKE_PASSWORD || env.SIAMS_OUTLOOK_PASSWORD || env.MAIL_PASSWORD || '';
+const OUTLOOK_EMAIL = INTAKE_EMAIL; // back-compat alias
+const OUTLOOK_PASSWORD = INTAKE_PASSWORD; // back-compat alias
+const REPLY_TO_EMAIL = env.REPLY_TO_EMAIL || 'siamsrb@outlook.com';
+const PROVIDER = /gmail.com$/.test(INTAKE_EMAIL.toLowerCase()) ? 'gmail' : 'outlook';
+function normalizeMailHost(raw, kind) {
+  let h = String(raw || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+  if (!h) h = kind === 'imap' ? (PROVIDER === 'gmail' ? 'imap.gmail.com' : 'outlook.office365.com') : (PROVIDER === 'gmail' ? 'smtp.gmail.com' : 'smtp.office365.com');
+  const map = { 'gmail.com': kind === 'imap' ? 'imap.gmail.com' : 'smtp.gmail.com', 'mail.google.com': kind === 'imap' ? 'imap.gmail.com' : 'smtp.gmail.com', 'office365.com': kind === 'imap' ? 'outlook.office365.com' : 'smtp.office365.com', 'outlook.com': kind === 'imap' ? 'outlook.office365.com' : 'smtp.office365.com' };
+  return map[h] || h;
+}
+const IMAP_HOST = normalizeMailHost(env.IMAP_HOST, 'imap');
+const SMTP_HOST = normalizeMailHost(env.SMTP_HOST, 'smtp');
+const IMAP_PORT = parseInt(env.IMAP_PORT || '993', 10);
+const SMTP_PORT = parseInt(env.SMTP_PORT || '587', 10);
+const FORWARDING_ADDRESSES = new Set([INTAKE_EMAIL.toLowerCase(), REPLY_TO_EMAIL.toLowerCase(), 'siamsrb@outlook.com', OUTLOOK_EMAIL.toLowerCase()]);
 const CEO_EMAIL = env.CEO_EMAIL || '';
 const WEBHOOK_SECRET = env.WEBHOOK_SECRET || 'siams-rb-2026-secure-hook';
 const log = (...a) => console.log(new Date().toISOString(), '[siams-outlook-bridge]', ...a);
@@ -71,6 +91,34 @@ function stripHtml(html) {
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+}
+function parseAddress(raw) {
+  const t = decodeHeaderValue(raw || '');
+  const m = t.match(/<([^>]+)>/);
+  const email = (m ? m[1] : t).trim().toLowerCase();
+  const name = m ? t.slice(0, t.indexOf('<')).replace(/"/g, '').trim() : '';
+  return { email: /^[^\s@<>]+@[^\s@<>]+$/.test(email) ? email : '', name };
+}
+function extractForwardedSender(text, top) {
+  const own = (e) => !e || FORWARDING_ADDRESSES.has(String(e).toLowerCase());
+  const body = String(text || '');
+  // 1) Forwarded-message blocks: Outlook/Gmail/Yahoo style "From:" lines in body.
+  const fwdBlock = body.match(/(?:Begin forwarded message|Forwarded message|---------- Forwarded message|Begin forwarded email)[\s\S]{0,2000}/i);
+  const scope = fwdBlock ? fwdBlock[0] : body;
+  const lines = [scope.match(/^\s*(?:From|Reply-To|Sender|Original From|Customer|Email)\s*:\s*(.+)$/im), scope.match(/(?:original sender|original from|customer(?: email)?)\s*[:\-]?\s*([^\n]+)/i)];
+  for (const hit of lines) {
+    if (hit) { const a = parseAddress(hit[1]); if (a.email && !own(a.email)) return { email: a.email, name: a.name, via: 'forwarded-header' }; }
+  }
+  // 2) Any customer address quoted inside the forwarded block (excluding our own).
+  if (fwdBlock) {
+    const emails = scope.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+    for (const e of emails) { const em = e.toLowerCase(); if (!own(em)) return { email: em, name: '', via: 'forwarded-body' }; }
+  }
+  // 3) Top-level Reply-To when the visible From is our forwarding identity.
+  if (own(top.fromEmail) && top.replyToEmail && !own(top.replyToEmail)) return { email: top.replyToEmail, name: top.replyToName || '', via: 'reply-to' };
+  // 4) Normal direct mail.
+  if (!own(top.fromEmail)) return { email: top.fromEmail, name: top.fromName || '', via: 'from' };
+  return { email: top.fromEmail || '', name: top.fromName || '', via: 'from' };
 }
 function parseRawEmail(source) {
   const raw = Buffer.isBuffer(source) ? source.toString('utf8') : String(source || '');
@@ -110,7 +158,14 @@ function parseRawEmail(source) {
   const fromName = fromMatch ? fromRaw.slice(0, fromRaw.indexOf('<')).replace(/"/g, '').trim() : '';
   let text = plain ? plain.text : (parts[0] ? parts[0].text : bodyAll);
   if (!plain && text && /<\w+[\s\S]*?>/.test(text)) text = stripHtml(text);
+  const replyRaw = decodeHeaderValue(headers['reply-to'] || '');
+  const replyMatch = replyRaw.match(/<([^>]+)>/);
+  const replyToEmail = (replyMatch ? replyMatch[1] : replyRaw).trim().toLowerCase();
+  const replyToName = replyMatch ? replyRaw.slice(0, replyRaw.indexOf('<')).replace(/"/g, '').trim() : '';
+  const forwarded = extractForwardedSender(String(text || ''), { fromEmail, fromName, replyToEmail, replyToName });
   return {
+    replyToEmail, replyToName, forwarded,
+    senderEmail: forwarded.email, senderName: forwarded.name, senderVia: forwarded.via,
     messageId: (headers['message-id'] || '').replace(/[<>]/g, '').trim(),
     fromEmail: fromEmail.toLowerCase(),
     fromName,
@@ -120,9 +175,11 @@ function parseRawEmail(source) {
   };
 }
 function senderDisplayName(mail) {
-  if (mail.fromName) return mail.fromName;
-  const local = (mail.fromEmail.split('@')[0] || 'Outlook customer').replace(/[._-]+/g, ' ').trim();
-  return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Outlook customer';
+  if (mail.senderName) return mail.senderName;
+  if (mail.fromName && !FORWARDING_ADDRESSES.has((mail.fromEmail || '').toLowerCase())) return mail.fromName;
+  const who = mail.senderEmail || mail.fromEmail || '';
+  const local = (who.split('@')[0] || 'Mail customer').replace(/[._-]+/g, ' ').trim();
+  return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Mail customer';
 }
 
 // ---------- ServiceFlow API calls (secret-authenticated webhooks) ----------
@@ -139,14 +196,15 @@ async function apiFetch(p, opts) {
 }
 async function postOutlookEnquiry(mail, uid) {
   const externalId = mail.messageId ? 'outlook-' + mail.messageId : 'outlook-uid-' + uid;
+  const isForwarded = mail.senderVia === 'forwarded-header' || mail.senderVia === 'forwarded-body';
   const body = {
     externalId,
-    source: 'Outlook',
+    source: PROVIDER === 'gmail' && !isForwarded ? 'Gmail' : 'Outlook',
     customer: senderDisplayName(mail),
-    contact: mail.fromEmail,
+    contact: mail.senderEmail || mail.fromEmail,
     site: '—',
-    request: mail.text || mail.subject || '(Outlook email with no readable text)',
-    metadata: { channel: 'outlook-imap', uid, subject: mail.subject, date: mail.date, messageId: mail.messageId },
+    request: mail.text || mail.subject || '(Email with no readable text)',
+    metadata: { channel: PROVIDER + '-imap', uid, subject: mail.subject, date: mail.date, messageId: mail.messageId, forwarded: isForwarded, senderVia: mail.senderVia || '', originalFrom: mail.senderEmail || mail.fromEmail, fromHeader: mail.fromEmail, replyTo: mail.replyToEmail || '', replyToEmail: REPLY_TO_EMAIL },
   };
   const json = await apiFetch('/api/webhooks/enquiry', { method: 'POST', body: JSON.stringify(body) });
   return (json && json.enquiry) || null;
@@ -167,23 +225,24 @@ function scheduleAiFallback(enquiryId) {
   log('AI fallback scheduled in 5 min for enquiry', enquiryId);
 }
 
-// ---------- SMTP (Office365 STARTTLS) ----------
+// ---------- SMTP (Office365 STARTTLS default; Gmail smtp.gmail.com when configured) ----------
 let transporter = null;
 function getTransporter() {
   if (!transporter) {
     transporter = nodemailer.createTransport({
-      host: 'smtp.office365.com',
-      port: 587,
-      secure: false, // STARTTLS
-      requireTLS: true,
-      auth: { user: OUTLOOK_EMAIL, pass: OUTLOOK_PASSWORD },
+      host: SMTP_HOST, // default smtp.office365.com (Outlook) or smtp.gmail.com (Gmail)
+      port: SMTP_PORT, // 587 STARTTLS or 465 implicit TLS
+      secure: SMTP_PORT === 465,
+      requireTLS: SMTP_PORT !== 465,
+      auth: { user: INTAKE_EMAIL, pass: INTAKE_PASSWORD },
     });
   }
   return transporter;
 }
 async function smtpSend(to, subject, text) {
   const info = await getTransporter().sendMail({
-    from: '"SIAMS RB Engineering & Refrigeration" <' + OUTLOOK_EMAIL + '>',
+    from: '"SIAMS RB Engineering & Refrigeration" <' + INTAKE_EMAIL + '>',
+    replyTo: REPLY_TO_EMAIL,
     to, subject, text,
   });
   log('SMTP sent to', to, '-', subject, '(' + info.messageId + ')');
@@ -209,10 +268,10 @@ async function drainOutboundMail() {
 // ---------- IMAP poll ----------
 async function pollInboxOnce() {
   const client = new ImapFlow({
-    host: 'outlook.office365.com',
-    port: 993,
-    secure: true,
-    auth: { user: OUTLOOK_EMAIL, pass: OUTLOOK_PASSWORD },
+    host: IMAP_HOST, // default outlook.office365.com (Outlook) or imap.gmail.com (Gmail)
+    port: IMAP_PORT,
+    secure: IMAP_PORT === 993,
+    auth: { user: INTAKE_EMAIL, pass: INTAKE_PASSWORD },
     logger: false,
   });
   await client.connect();
@@ -224,12 +283,13 @@ async function pollInboxOnce() {
         const msg = await client.fetchOne(uid, { uid: true, source: true }, { uid: true });
         if (!msg) continue;
         const mail = parseRawEmail(msg.source);
-        if (!mail.fromEmail || mail.fromEmail === OUTLOOK_EMAIL.toLowerCase()) {
+        const effective = (mail.senderEmail || mail.fromEmail || '').toLowerCase();
+        if (!effective || FORWARDING_ADDRESSES.has(effective)) {
           await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
-          continue; // never loop our own outbound mail back in
+          continue; // our own outbound mail (no original customer recovered) — never loop it back in
         }
         const enquiry = await postOutlookEnquiry(mail, uid);
-        log('Outlook mail UID', uid, 'from', mail.fromEmail, '-> enquiry', enquiry && enquiry.id ? enquiry.id : '(duplicate)');
+        log('Mail UID', uid, 'from', mail.fromEmail, 'sender', effective, '(' + (mail.senderVia || 'from') + ') -> enquiry', enquiry && enquiry.id ? enquiry.id : '(duplicate)');
         await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
         if (enquiry && enquiry.id) scheduleAiFallback(enquiry.id);
       }
@@ -280,17 +340,19 @@ async function main() {
   if (SELF_TEST) {
     const probe = parseRawEmail(Buffer.from('From: Jane Client <jane@example.com>\r\nSubject: Cold room fault\r\nMessage-ID: <abc123@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCold room compressor tripping.\r\n'));
     const okProbe = probe.fromEmail === 'jane@example.com' && probe.text.includes('compressor tripping');
+    const fwdProbe = parseRawEmail(Buffer.from('From: SIAMS RB <siamsrb@outlook.com>\r\nTo: intake@gmail.com\r\nSubject: Fwd: Cold room\r\nMessage-ID: <fwd1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBegin forwarded message:\r\nFrom: Jane Client <jane@example.com>\r\nSubject: Cold room fault\r\n\r\nCompressor tripping.\r\n'));
+    const okFwd = fwdProbe.senderEmail === 'jane@example.com' && fwdProbe.senderName === 'Jane Client';
     const ms = msUntilNextDailyBriefingCAT(new Date('2026-12-12T10:00:00Z'));
     const okTime = ms === 17 * 3600 * 1000; // 2026-12-12 12:00 CAT -> next 05:00 CAT = 17h
-    console.log(JSON.stringify({ selfTest: true, probeOk: okProbe, briefingCalcOk: okTime, baseUrl: SERVICEFLOW_BASE_URL, outlookEmail: OUTLOOK_EMAIL, passwordSet: Boolean(OUTLOOK_PASSWORD), ceoSet: Boolean(CEO_EMAIL), secretSet: Boolean(WEBHOOK_SECRET) }, null, 2));
-    const configOk = okProbe && okTime && (Boolean(CEO_EMAIL) || !OUTLOOK_PASSWORD);
+    console.log(JSON.stringify({ selfTest: true, probeOk: okProbe, forwardedProbeOk: okFwd, briefingCalcOk: okTime, baseUrl: SERVICEFLOW_BASE_URL, provider: PROVIDER, intakeEmail: INTAKE_EMAIL, replyToEmail: REPLY_TO_EMAIL, imapHost: IMAP_HOST, imapPort: IMAP_PORT, smtpHost: SMTP_HOST, smtpPort: SMTP_PORT, outlookEmail: OUTLOOK_EMAIL, passwordSet: Boolean(INTAKE_PASSWORD), ceoSet: Boolean(CEO_EMAIL), secretSet: Boolean(WEBHOOK_SECRET) }, null, 2));
+    const configOk = okProbe && okFwd && okTime && (Boolean(CEO_EMAIL) || !INTAKE_PASSWORD);
     process.exit(configOk ? 0 : 1);
   }
-  if (!OUTLOOK_PASSWORD) {
-    console.error('[siams-outlook-bridge] ERROR: SIAMS_OUTLOOK_PASSWORD missing in .env.bridge. Create an Outlook App Password (bridge/README.md) and restart.');
+  if (!INTAKE_PASSWORD) {
+    console.error('[siams-outlook-bridge] ERROR: SIAMS_INTAKE_PASSWORD (or legacy SIAMS_OUTLOOK_PASSWORD) missing in .env.bridge. Create an App Password (bridge/README.md) and restart.');
     process.exit(1);
   }
-  log('starting — IMAP poll every 15s on', OUTLOOK_EMAIL, '->', SERVICEFLOW_BASE_URL);
+  log('starting — IMAP poll every 15s on', INTAKE_EMAIL, '@', IMAP_HOST + ':' + IMAP_PORT, 'SMTP', SMTP_HOST + ':' + SMTP_PORT, 'Reply-To', REPLY_TO_EMAIL, '->', SERVICEFLOW_BASE_URL);
   const tick = async () => {
     try { await pollInboxOnce(); } catch (e) { log('IMAP poll failed -', e.message); }
     try { await drainOutboundMail(); } catch (e) { log('outbound drain failed -', e.message); }

@@ -735,11 +735,13 @@ if (req.method === 'POST' && subPath === '/logout') {
           const body = req.body || {};
           const messages = parseMetaMessages(body);
           let received = 0;
+          let duplicates = 0;
           for (const m of messages) {
             const r = await insertExternalEnquiry(m.externalId, m.source, m.customer, m.contact, '—', m.request, m.metadata);
-            if (r.enquiry) received++;
+            if (r.duplicate) duplicates++;
+            else if (r.enquiry) received++;
           }
-          res.status(200).json({ ok: true, received });
+          res.status(200).json({ ok: true, received, duplicates, total: messages.length });
           return;
         }
         res.status(405).json({ error: 'Method not allowed' });

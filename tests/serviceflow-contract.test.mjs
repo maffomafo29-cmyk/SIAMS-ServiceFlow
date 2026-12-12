@@ -26,6 +26,13 @@ describe('ServiceFlow Contract Tests', () => {
       assert.ok(bridgeSource().includes('outlook.office365.com'), 'bridge must use Office365 IMAP/SMTP');
       assert.ok(bridgeSource().includes('/api/webhooks/ai-fallback-check'), 'bridge must run ai-fallback-check');
       assert.ok(bridgeSource().includes('/api/cron/daily-briefing'), 'bridge must deliver CEO daily briefing');
+      assert.ok(bridgeSource().includes('SIAMS_INTAKE_EMAIL'), 'bridge must support provider-agnostic SIAMS_INTAKE_EMAIL');
+      assert.ok(bridgeSource().includes('SIAMS_INTAKE_PASSWORD'), 'bridge must support SIAMS_INTAKE_PASSWORD');
+      assert.ok(bridgeSource().includes('IMAP_HOST') && bridgeSource().includes('SMTP_HOST'), 'bridge must allow IMAP_HOST/SMTP_HOST overrides');
+      assert.ok(bridgeSource().includes('REPLY_TO_EMAIL'), 'bridge must set Reply-To on outbound replies');
+      assert.ok(bridgeSource().includes('extractForwardedSender'), 'bridge must recover original sender from forwarded mail');
+      assert.ok(bridgeSource().includes('imap.gmail.com') && bridgeSource().includes('smtp.gmail.com'), 'bridge must support Gmail hosts');
+      assert.ok(apiSource().includes('duplicates'), 'Meta intake must report duplicates honestly');
     });
   });
 

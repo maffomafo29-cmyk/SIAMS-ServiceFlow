@@ -1,7 +1,9 @@
 # SIAMS Outlook Bridge — $0/month (no Make.com)
 
 Runs on this server (2.29.223.152) next to ServiceFlow. Talks directly to
-Outlook (`outlook.office365.com` IMAP/SMTP) and to the live Vercel API
+the intake mailbox — Outlook (`outlook.office365.com`) by default, or Gmail
+(`imap.gmail.com` / `smtp.gmail.com`) when `SIAMS_INTAKE_EMAIL` ends in
+`@gmail.com` or `IMAP_HOST`/`SMTP_HOST` are set explicitly and to the live Vercel API
 (`https://siamsrb-serviceflow.vercel.app`). No third-party automation.
 
 ## What it does
@@ -27,7 +29,8 @@ endpoint `GET/POST /api/webhooks/meta` directly.
 
 ```bash
 cd /home/rakazo/repos/SIAMS-ServiceFlow
-cp .env.bridge.example .env.bridge   # fill SIAMS_OUTLOOK_PASSWORD + CEO_EMAIL
+cp .env.bridge.example .env.bridge   # fill SIAMS_INTAKE_PASSWORD + CEO_EMAIL
+                                      # Outlook auto-forwarding into Gmail? set SIAMS_INTAKE_EMAIL=you@gmail.com first
 cd bridge && npm install
 node outlook-bridge.mjs --self-test  # config sanity check, no network
 ```
@@ -61,9 +64,27 @@ WantedBy=multi-user.target
 2. Go to **Security → Advanced security options**.
 3. Under **App passwords** choose **Create a new app password**, name it
    `SIAMS ServiceFlow Bridge`, and copy the 16-character password shown once.
-4. Paste it into `.env.bridge` as `SIAMS_OUTLOOK_PASSWORD=...`, then restart:
+4. Paste it into `.env.bridge` as `SIAMS_INTAKE_PASSWORD=...` (legacy `SIAMS_OUTLOOK_PASSWORD` still works), then restart:
    `pm2 restart siams-outlook-bridge`.
 
 Note: if the Microsoft account enforces modern auth / has no App passwords
 section, enable “Two-step verification” first — App passwords appear only
 after 2-step verification is on.
+
+## Provider-agnostic intake (Gmail ↔ Outlook) + auto-forwarding
+
+Config (all in repo-root `.env.bridge`, see `.env.bridge.example`):
+`SIAMS_INTAKE_EMAIL`, `SIAMS_INTAKE_PASSWORD`, `IMAP_HOST` (default
+`imap.gmail.com` for Gmail addresses, else `outlook.office365.com`),
+`IMAP_PORT` (993), `SMTP_HOST` (default `smtp.gmail.com` / `smtp.office365.com`),
+`SMTP_PORT` (587 STARTTLS, or 465 implicit TLS), and
+`REPLY_TO_EMAIL=siamsrb@outlook.com`.
+
+**Outlook auto-forwarding tonight:** in siamsrb@outlook.com webmail add the
+forwarding rule to the intake inbox (e.g. a Gmail address). Forwarded mail
+arrives with `From:` = siamsrb@outlook.com, so the bridge recovers the real
+customer from the forwarded-message block (`From:`/`Reply-To:` lines in the
+body) or the top-level `Reply-To:` header — the enquiry shows the customer's
+name/email, never siamsrb@outlook.com. All outbound replies are sent from the
+intake box with `Reply-To: siamsrb@outlook.com`, so customers always answer
+Mafo's Outlook address.
