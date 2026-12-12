@@ -965,6 +965,11 @@ if (req.method === 'POST' && subPath === '/logout') {
 
     // ========== GENERIC ENQUIRIES ALIAS (POST /api/enquiries) ==========
     if (path === '/api/enquiries' || path === '/api/enquiries/') {
+      if (req.method === 'GET') {
+        const rows: any[] = await neonSql(`SELECT * FROM sf_enquiries ORDER BY created_at DESC`);
+        res.status(200).json({ ok: true, data: rows });
+        return;
+      }
       if (req.method === 'POST') {
         const body = req.body || {};
         const customer_name = body.customer_name || body.customer || body.name || '';
