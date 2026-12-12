@@ -25,9 +25,9 @@ const DEFAULT_COMPANIES = [
 
 // Kinetic orbiting repair pods: fault on incoming/left, fixed on outgoing/right.
 const ORBIT_PODS = [
-  { key: 'ac', title: 'Air Conditioner', category: 'ac', icon: 'snow', fault: '\U0001F525 AC Warm', fixed: '\u2744\uFE0F AC 18\u00B0C Fixed \u2713' },
-  { key: 'coldroom', title: 'Cold Room / Freezer', category: 'coldroom', icon: 'thermo', fault: '\u26A0\uFE0F Cold Room +8\u00B0C', fixed: '\U0001F9CA Cold Room -18\u00B0C \u2713' },
-  { key: 'fridge', title: 'Commercial Refrigerator', category: 'maintenance', icon: 'shield', fault: '\U0001F4A7 Fridge Leak', fixed: '\u2705 Compressor Fixed' },
+  { key: 'ac', title: 'Air Conditioner', category: 'ac', icon: 'snow', fault: '\uD83D\uDD25 AC Warm', fixed: '\u2744\uFE0F AC 18\u00B0C Fixed \u2713' },
+  { key: 'coldroom', title: 'Cold Room / Freezer', category: 'coldroom', icon: 'thermo', fault: '\u26A0\uFE0F Cold Room +8\u00B0C', fixed: '\uD83E\uDDCA Cold Room -18\u00B0C \u2713' },
+  { key: 'fridge', title: 'Commercial Refrigerator', category: 'maintenance', icon: 'shield', fault: '\uD83D\uDCA7 Fridge Leak', fixed: '\u2705 Compressor Fixed' },
 ];
 const ORBIT_HEADLINE_WORDS = ['cold rooms', 'air conditioning', 'refrigeration', 'maintenance'];
 
