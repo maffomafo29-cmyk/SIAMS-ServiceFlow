@@ -900,7 +900,7 @@ body {
    ============================================================ */
 .staffShell { background: #04070f; }
 .staffWallpaper {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  position: fixed; inset: -12vh -12vw; z-index: 0; pointer-events: none;
   background: url('/siams-logo.png') center center / cover no-repeat;
   filter: blur(46px) saturate(1.75) brightness(0.92);
   opacity: 0.36;
@@ -1055,7 +1055,7 @@ input, select, textarea { font-size: 16px !important; }
     top: 0; left: 0;
     width: 280px; max-width: 85vw;
     height: 100dvh;
-    z-index: 70 !important;
+    z-index: 40 !important;
     transform: translateX(-105%);
     transition: transform 0.28s ease;
     overflow-y: auto;
@@ -1085,10 +1085,12 @@ input, select, textarea { font-size: 16px !important; }
   .staffBackdrop {
     display: block;
     position: fixed; inset: 0;
-    z-index: 65;
-    background: rgba(3, 6, 12, 0.62);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    z-index: 39;
+    background: rgba(4, 7, 15, 0.50);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    cursor: pointer;
+    touch-action: manipulation;
   }
   .staffShell .staffMain { padding: 20px 16px 32px !important; width: 100%; min-width: 0; }
   .staffShell .staffSidebar button { min-height: 44px; }
@@ -1307,3 +1309,38 @@ input, select, textarea { font-size: 16px !important; }
 .siamsPpvToast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 310; max-width: min(680px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 16px; color: #ffffff; font: 600 14px 'IBM Plex Sans', Arial, sans-serif; background: linear-gradient(145deg, rgba(255,255,255,0.10) 0%, rgba(6,11,22,0.94) 100%); backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%); border: 1px solid rgba(36,165,160,0.6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.20), 0 18px 44px rgba(0,0,0,0.55); text-align: center; }
 .siamsPpvToastErr { border-color: rgba(248,113,113,0.8); color: #fecaca; }
 @media (max-width: 640px) { .siamsPpvBar { padding: 8px 12px; } .siamsPpvBtn { padding: 10px 14px; font-size: 13px; } .siamsPpvRef { font-size: 15px; } }
+
+/* ===== Mobile/tablet polish 2026-12-12: overscroll canvas + fit <=1024px (desktop >1024 unchanged) ===== */
+html { background: #04070f !important; }
+html, body, #root { background-color: #04070f !important; overscroll-behavior-y: none; min-height: 100dvh; }
+body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay, .staffShell .notifCenter { overscroll-behavior-y: none; }
+@media (max-width: 1024px) {
+  html, body, #root { max-width: 100%; overflow-x: hidden; }
+  .staffShell .staffMain { min-width: 0; width: 100%; }
+  .staffShell .staffMain > *, .staffShell .glass, .staffShell .glassCard, .staffShell .glassCardCompact { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  /* header: Menu + title + actions wrap cleanly, never overflow */
+  .staffShell .staffHeader { flex-wrap: wrap; row-gap: 12px; }
+  .staffShell .staffHeader > div { min-width: 0; flex: 1 1 auto; overflow-wrap: break-word; }
+  .staffShell .staffHeader .headerActionGroup { flex-wrap: wrap; margin-left: auto; }
+  .staffShell .staffHeader h1 { overflow-wrap: break-word; }
+  /* modals: Invoice Editor / Quotation Builder / New Record */
+  .staffShell .wfOverlay { padding: 12px; }
+  .staffShell .wfModal { width: 100%; max-width: calc(100vw - 24px); margin: 12px auto; padding: 18px; box-sizing: border-box; }
+  .staffShell .staffModalCard { width: min(450px, calc(100vw - 24px)) !important; max-width: calc(100vw - 24px) !important; max-height: 92dvh; overflow-y: auto; box-sizing: border-box; }
+  .staffShell .notifPanel { width: min(380px, calc(100vw - 24px)); right: 12px; }
+  .staffShell .notifCenter { padding: 16px 12px 40px; }
+  /* Document Preview modal already full-bleed; keep bar wrapping */
+  .siamsPpvBar { flex-wrap: wrap; }
+  .siamsPpvActions { flex-wrap: wrap; }
+  /* tables stay touch-scrollable inside their wrappers */
+  .staffShell .tableScroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .staffShell .glassBtn, .staffShell .primaryBtn, .staffShell button { min-height: 44px; }
+  .staffShell input, .staffShell select, .staffShell textarea { font-size: 16px !important; min-height: 44px; max-width: 100%; box-sizing: border-box; }
+}
+@media (max-width: 640px) {
+  .staffShell .wfOverlay { padding: 8px; }
+  .staffShell .wfModal { margin: 8px auto; padding: 16px; border-radius: 18px; }
+  .staffShell .staffHeader { gap: 10px; }
+  .staffShell .headerActionGroup { gap: 8px; }
+  .staffShell .notifPanel { right: 8px; left: 8px; width: auto; }
+}
