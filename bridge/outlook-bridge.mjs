@@ -182,6 +182,25 @@ function senderDisplayName(mail) {
   return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Mail customer';
 }
 
+// System/automated senders (Google/Microsoft security notices, no-reply@, mailer-daemon@,
+// postmaster@, https://google.com, https://microsoft.com) are NEVER turned into customer enquiries.
+const SYSTEM_SENDER_DOMAINS = [
+  'noreply@', 'no-reply@', 'mailer-daemon@', 'postmaster@', '@google.com', '@microsoft.com',
+];
+function isSystemSender(sender, headerText) {
+  if (!sender) return false;
+  const a = String(sender).toLowerCase();
+  for (const d of SYSTEM_SENDER_DOMAINS) {
+    if (a.includes(d)) return true;
+  }
+  if (headerText) {
+    for (const d of SYSTEM_SENDER_DOMAINS) {
+      if (String(headerText).toLowerCase().includes(d)) return true;
+    }
+  }
+  return false;
+}
+
 // ---------- ServiceFlow API calls (secret-authenticated webhooks) ----------
 async function apiFetch(p, opts) {
   const res = await fetch(SERVICEFLOW_BASE_URL + p, {
@@ -203,6 +222,8 @@ async function postOutlookEnquiry(mail, uid) {
     customer: senderDisplayName(mail),
     contact: mail.senderEmail || mail.fromEmail,
     site: '—',
+    request: mail.text || mail.subject || '(Email with no readable text)',
+    metadata: { channel: PROVIDER + '-imap', uid, subject: mail.subject, date: mail.date, messageId: mail.messageId, forwarded: isForwarded, senderVia: mail.senderVia || '', originalFrom: mail.senderEmail || mail.fromEmail, fromHeader: mail.fromEmail, replyTo: mail.replyToEmail || '', replyToEmail: REPLY_TO_EMAIL },
     request: mail.text || mail.subject || '(Email with no readable text)',
     metadata: { channel: PROVIDER + '-imap', uid, subject: mail.subject, date: mail.date, messageId: mail.messageId, forwarded: isForwarded, senderVia: mail.senderVia || '', originalFrom: mail.senderEmail || mail.fromEmail, fromHeader: mail.fromEmail, replyTo: mail.replyToEmail || '', replyToEmail: REPLY_TO_EMAIL },
   };
@@ -284,7 +305,8 @@ async function pollInboxOnce() {
         if (!msg) continue;
         const mail = parseRawEmail(msg.source);
         const effective = (mail.senderEmail || mail.fromEmail || '').toLowerCase();
-        if (!effective || FORWARDING_ADDRESSES.has(effective)) {
+        const isSystemSender = isSystemSender(mail.senderEmail || mail.fromEmail || '', mail.replyToEmail || '');
+        if (!effective || FORWARDING_ADDRESSES.has(effective) || isSystemSender) {
           await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
           continue; // our own outbound mail (no original customer recovered) — never loop it back in
         }
