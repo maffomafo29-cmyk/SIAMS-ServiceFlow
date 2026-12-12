@@ -153,6 +153,34 @@ describe('ServiceFlow Contract Tests', () => {
       const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
       assert.ok(appSrc.includes('deleteEnquiry'), 'staff delete action must exist');
     });
+    it('only shows Show more when text is actually truncated (measured)', async () => {
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      assert.ok(appSrc.includes('useLayoutEffect'), 'truncation must be measured in layout effect');
+      assert.ok(appSrc.includes('scrollHeight > el.clientHeight + 2'), 'toggle must depend on visual truncation, not string length');
+      assert.ok(appSrc.includes('ResizeObserver'), 'truncation must re-measure on resize');
+      assert.ok(!appSrc.includes('str.length > 90'), 'raw string-length toggle heuristic must be gone');
+    });
+
+    it('device alerts subscribe flow fires instant test push on all intake paths', async () => {
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      assert.ok(appSrc.includes('Enable Device Alerts'), 'button must be Enable Device Alerts');
+      assert.ok(appSrc.includes('Device Alerts Active'), 'button must flip to Device Alerts Active');
+      assert.ok(appSrc.includes("apiPost('/api/push/test'"), 'instant confirmation test push must fire');
+      assert.ok(appSrc.includes('Add to Home Screen first'), 'iOS standalone guidance must exist');
+      const src = apiSource();
+      assert.ok((src.match(/sendPushToAllStaff\(/g) || []).length >= 6, 'push must fire from enquiries, guest enquiries, contract fault, webhooks, SLA and test');
+    });
+
+    it('renders spec-exact red unread number pill on the bell', async () => {
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      const cssSrc = readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+      assert.ok(appSrc.includes('notifBellBtn'), 'bell must carry notifBellBtn class');
+      assert.ok(appSrc.includes('notifUnreadPill'), 'pill must carry notifUnreadPill class');
+      assert.ok(cssSrc.includes('overflow: visible !important'), 'bell must not clip the pill');
+      assert.ok(cssSrc.includes('position: relative !important'), 'bell must anchor the pill');
+      assert.ok(cssSrc.includes('z-index: 25'), 'pill z-index must be 25');
+      assert.ok(cssSrc.includes('rgba(239, 68, 68, 0.65)'), 'pill shadow must match spec');
+    });
   });
 
 });

@@ -1165,7 +1165,12 @@ input, select, textarea { font-size: 16px !important; }
   place-items: center;
   position: relative;
 }
-.staffShell .iconBtn .badge {
+.staffShell .notifBellBtn {
+  position: relative !important;
+  overflow: visible !important;
+}
+.staffShell .iconBtn .badge.notifUnreadPill,
+.staffShell .notifBellBtn .notifUnreadPill {
   position: absolute;
   top: -6px;
   right: -6px;
@@ -1175,13 +1180,15 @@ input, select, textarea { font-size: 16px !important; }
   border-radius: 999px;
   background: #ef4444;
   color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
   pointer-events: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.65);
+  z-index: 25;
 }
 .staffShell .notifPanel {
   position: fixed;

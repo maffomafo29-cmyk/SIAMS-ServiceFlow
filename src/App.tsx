@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle, Snowflake, ThermometerSun, ShieldCheck } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
@@ -49,11 +49,28 @@ function LogoLockup({ subtitle }: { subtitle?: boolean }) {
 // mobile/tablet (CSS .clamp2) with a crisp Show more / Show less toggle.
 function ClampedText({ text, toggle = true }: { text: any; toggle?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const textRef = useRef<HTMLSpanElement | null>(null);
   const str = String(text ?? '—');
-  const needsToggle = toggle && str.length > 90;
+  // Show more ONLY when the 2-line clamp actually cuts lines off.
+  // Measure scrollHeight vs clientHeight (never raw string length), so on
+  // desktop — where the clamp CSS does not apply — no toggle ever renders
+  // for text that is already fully visible.
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || open) { if (!open) setTruncated(false); return; }
+    const measure = () => { setTruncated(el.scrollHeight > el.clientHeight + 2); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [str, open]);
+  const needsToggle = toggle && (open || truncated);
   return (
     <span className="clampWrap">
-      <span className={'clamp2' + (open ? ' clampOpen' : '')}>{str}</span>
+      <span ref={textRef} className={'clamp2' + (open ? ' clampOpen' : '')}>{str}</span>
       {needsToggle && (
         <button
           type="button"
@@ -636,14 +653,14 @@ function StaffPage() {
 
   const subscribePush = async (quiet: boolean) => {
     if (!pushSupported()) {
-      if (!quiet) { setPushStatus('unsupported'); setPushMsg('Phone alerts need the installed SIAMS Staff app (or Chrome) — install the /staff PWA first, then enable alerts.'); }
+      if (!quiet) { setPushStatus('unsupported'); setPushMsg('Device alerts need the installed SIAMS Staff app (or Chrome) — install the /staff PWA first, then enable Device Alerts.'); }
       return false;
     }
     try {
       const keyResp: any = await apiGet('/api/push/vapid-public-key');
       const publicKey: string = keyResp?.data?.publicKey || keyResp?.data?.data?.publicKey || '';
       if (!keyResp?.ok || !publicKey) {
-        if (!quiet) { setPushStatus('unconfigured'); setPushMsg('Phone alerts are not configured on the server yet.'); }
+        if (!quiet) { setPushStatus('unconfigured'); setPushMsg('Device alerts are not configured on the server yet.'); }
         return false;
       }
       const permission = Notification.permission;
@@ -667,22 +684,85 @@ function StaffPage() {
       }
       const resp: any = await apiPost('/api/push/subscribe', { subscription: sub.toJSON(), userAgent: navigator.userAgent });
       if (!resp?.ok) {
-        if (!quiet) { setPushStatus('error'); setPushMsg('Could not register this phone for alerts: ' + (resp?.error || 'server error')); }
+        if (!quiet) { setPushStatus('error'); setPushMsg('Could not register this device for alerts: ' + (resp?.error || 'server error')); }
         return false;
       }
       setPushStatus('subscribed');
-      if (!quiet) setPushMsg('Phone alerts on — new enquiries, SLA warnings and contract faults will pop up on this phone.');
+      if (!quiet) setPushMsg('Device Alerts Active ✓ — new enquiries, SLA warnings and contract faults will pop up on this device.');
       return true;
     } catch (err: any) {
-      if (!quiet) { setPushStatus('error'); setPushMsg('Phone alerts failed: ' + String(err?.message || err).slice(0, 140)); }
+      if (!quiet) { setPushStatus('error'); setPushMsg('Device alerts failed: ' + String(err?.message || err).slice(0, 140)); }
       return false;
     }
   };
 
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isStandalone = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+
   const enablePushAlerts = async () => {
     if (pushBusy) return;
     setPushBusy(true); setPushMsg('');
-    try { await subscribePush(false); } finally { setPushBusy(false); }
+    try {
+      // iOS outside standalone - show clear message
+      if (isIOS && !isStandalone) {
+        setPushStatus('unsupported');
+        setPushMsg('On iPhone, tap Share → Add to Home Screen first, then tap Enable Device Alerts.');
+        return;
+      }
+      // Step a-c: register SW, await ready, request permission
+      const keyResp: any = await apiGet('/api/push/vapid-public-key');
+      const publicKey: string = keyResp?.data?.publicKey || keyResp?.data?.data?.publicKey || '';
+      if (!publicKey) {
+        setPushStatus('unconfigured');
+        setPushMsg('Device alerts are not configured on the server yet.');
+        return;
+      }
+      // Register SW first, await ready
+      const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      await navigator.serviceWorker.ready;
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        setPushStatus('denied');
+        setPushMsg('Notification permission was not granted. Please allow notifications in browser settings and try again.');
+        return;
+      }
+      // Subscribe
+      let sub = await registration.pushManager.getSubscription();
+      if (!sub) {
+        sub = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey) as any,
+        });
+      }
+      const resp: any = await apiPost('/api/push/subscribe', { subscription: sub.toJSON(), userAgent: navigator.userAgent });
+      if (!resp?.ok) {
+        setPushStatus('error');
+        setPushMsg('Could not register this device for alerts: ' + (resp?.error || 'server error'));
+        return;
+      }
+      setPushStatus('subscribed');
+      setPushMsg('Device Alerts Active ✓ — verification push sending…');
+      localStorage.setItem('sf_push_active', 'true');
+      // Fire test push immediately
+      try {
+        const testResp: any = await apiPost('/api/push/test', {});
+        if (testResp?.ok) {
+          setPushMsg('Device Alerts Active ✓ — test alert sent! Check your phone/PC in the next few seconds.');
+        } else {
+          setPushMsg('Device Alerts Active ✓ — subscribed, but test push failed: ' + (testResp?.error || 'server error'));
+        }
+      } catch (e) {
+        setPushMsg('Device Alerts Active ✓ — subscribed. Test push could not be sent.');
+      }
+    } catch (err: any) {
+      if (isIOS && !isStandalone) {
+        setPushStatus('unsupported');
+        setPushMsg('On iPhone, tap Share → Add to Home Screen first, then tap Enable Device Alerts.');
+      } else {
+        setPushStatus('error');
+        setPushMsg('Device alerts failed: ' + String(err?.message || err).slice(0, 140));
+      }
+    } finally { setPushBusy(false); }
   };
 
   const sendTestPush = async () => {
@@ -690,9 +770,9 @@ function StaffPage() {
     setPushBusy(true); setPushMsg('');
     try {
       const ok = await subscribePush(true);
-      if (!ok) { setPushMsg('Enable phone alerts first, then send a test.'); return; }
+      if (!ok) { setPushMsg('Enable Device Alerts first, then send a test.'); return; }
       const resp: any = await apiPost('/api/push/test', {});
-      if (resp?.ok) setPushMsg('Test alert sent — it should pop up on this phone in a few seconds.');
+      if (resp?.ok) setPushMsg('Test alert sent — it should pop up on this device in a few seconds.');
       else setPushMsg('Test alert failed: ' + (resp?.error || 'server error'));
     } finally { setPushBusy(false); }
   };
@@ -701,6 +781,7 @@ function StaffPage() {
   useEffect(() => {
     if (!loggedIn) return;
     if (pushSupported() && Notification.permission === 'granted') {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('sf_push_active') === 'true') setPushStatus('subscribed');
       subscribePush(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1325,9 +1406,9 @@ function StaffPage() {
             <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
           </div>
           <div className="headerActionGroup staffActions">
-            <button type="button" className="iconBtn" aria-label={unreadCount > 0 ? 'Notifications, ' + unreadCount + ' unread' : 'Notifications'} aria-haspopup="true" aria-expanded={notifOpen} onClick={(e) => { e.stopPropagation(); setNotifOpen(v => !v); }} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.10)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.24)', cursor: 'pointer', position: 'relative' }}>
+            <button type="button" className="iconBtn notifBellBtn" aria-label={unreadCount > 0 ? 'Notifications, ' + unreadCount + ' unread' : 'Notifications'} aria-haspopup="true" aria-expanded={notifOpen} onClick={(e) => { e.stopPropagation(); setNotifOpen(v => !v); }} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.10)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.24)', cursor: 'pointer', position: 'relative', overflow: 'visible' }}>
               <Bell size={18} />
-              {unreadCount > 0 && <span className="badge">{unreadCount}</span>}
+              {unreadCount > 0 && <span className="badge notifUnreadPill">{unreadCount}</span>}
             </button>
             <button type="button" className="primaryBtn" onClick={() => { setNotifOpen(false); setModal(true); }} style={{ background: 'linear-gradient(135deg, #2d6daa 0%, #1a4d7a 100%)', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', font: '600 13px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Plus size={18} /> New record
@@ -1347,9 +1428,9 @@ function StaffPage() {
             <p style={{ color: '#dbeafe', fontSize: 12, margin: '0 0 14px' }}>{unreadCount} unread · prospect enquiries, SLA timers, contract faults open 5+ days, pending invoices</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
               {pushStatus === 'subscribed' ? (
-                <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>🔔 Phone alerts on — send test alert</button>
+                <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>🔔 Device Alerts Active ✓</button>
               ) : (
-                <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Enabling…' : '🔔 Enable Phone Alerts'}</button>
+                <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Enabling…' : '🔔 Enable Device Alerts'}</button>
               )}
               {pushMsg && <div role="status" style={{ color: pushStatus === 'subscribed' ? '#86efac' : '#fecaca', fontSize: 12 }}>{pushMsg}</div>}
             </div>

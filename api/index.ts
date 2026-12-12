@@ -158,12 +158,16 @@ async function sendPushToAll(title: string, bodyText: string, urlPath: string = 
   }
 }
 
+async function sendPushToAllStaff(title: string, bodyText: string, urlPath: string = '/staff') {
+  return sendPushToAll(title, bodyText, urlPath);
+}
+
 async function pushSlaWarnings() {
   try {
     const rows: any = await neonSql(`SELECT wo_number, customer_name, request FROM sf_guest_enquiries WHERE guest_type <> 'contract' AND status IN ('New','Assigned') AND created_at < NOW() - INTERVAL '5 minutes' AND created_at > NOW() - INTERVAL '24 hours' ORDER BY created_at ASC LIMIT 5`);
     if (rows && rows.length > 0) {
       const first = rows[0];
-      await sendPushToAll('SLA warning — SIAMS RB', rows.length + ' enquir' + (rows.length === 1 ? 'y' : 'ies') + ' past the 5-minute SLA window. First: ' + (first.wo_number || '') + ' — ' + String(first.customer_name || first.request || '').slice(0, 90), '/staff');
+      await sendPushToAllStaff('SLA warning — SIAMS RB', rows.length + ' enquir' + (rows.length === 1 ? 'y' : 'ies') + ' past the 5-minute SLA window. First: ' + (first.wo_number || '') + ' — ' + String(first.customer_name || first.request || '').slice(0, 90), '/staff');
       return rows.length;
     }
   } catch {}
@@ -614,7 +618,7 @@ async function insertExternalEnquiry(externalId: string | null, source: string, 
       `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
       [enquiry.id, customer || 'Unknown', request]
     );
-    try { await sendPushToAll('New SIAMS RB enquiry', (customer || source || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
+    try { await sendPushToAllStaff('New SIAMS RB enquiry', (customer || source || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
   }
   return { enquiry, duplicate: false };
 }
@@ -940,7 +944,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             [enquiry.id, customer || 'Unknown', request]
           );
         }
-        try { await sendPushToAll('New SIAMS RB enquiry', (customer || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
+        try { await sendPushToAllStaff('New SIAMS RB enquiry', (customer || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, enquiry: enquiry || { customer, contact, site: site || '—', request, status: 'New' } });
         return;
       }
@@ -1128,7 +1132,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             accountCreated = true; // already exists - graceful
           }
         }
-        try { await sendPushToAll('New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
+        try { await sendPushToAllStaff('New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request }, wo_number: wonum, accountCreated });
         return;
       }
@@ -1186,7 +1190,7 @@ if (req.method === 'POST' && subPath === '/logout') {
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
         const row = Array.isArray(insertResult) && insertResult.length > 0 ? insertResult[0] : undefined;
-        try { await sendPushToAll(guest_type === 'contract' ? 'New contract fault reported' : 'New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
+        try { await sendPushToAllStaff(guest_type === 'contract' ? 'New contract fault reported' : 'New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request } });
         return;
       }
@@ -1265,7 +1269,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             [row.id, reporter || 'Contract Client', (equipment || '') + ' — ' + (fault || '')]
           );
         }
-        try { await sendPushToAll('New contract fault reported', (reporter || company || 'Contract client') + ' — ' + String((equipment || '') + ' ' + (fault || '')).slice(0, 120), '/staff'); } catch {}
+        try { await sendPushToAllStaff('New contract fault reported', (reporter || company || 'Contract client') + ' — ' + String((equipment || '') + ' ' + (fault || '')).slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, wo_number: wonum, data: row || { wo_number: wonum } });
         return;
       }
@@ -1338,7 +1342,7 @@ if (req.method === 'POST' && subPath === '/logout') {
       if (req.method === 'POST' && subPath === '/test') {
         const authUser: any = await requireAuthUser(req);
         if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
-        const result: any = await sendPushToAll('SIAMS RB push test', 'Phone alerts are working — new enquiries will pop up here.', '/staff');
+        const result: any = await sendPushToAllStaff('SIAMS RB push test', 'Device alerts are working — new enquiries will pop up here.', '/staff');
         res.status(200).json({ ok: true, result });
         return;
       }
