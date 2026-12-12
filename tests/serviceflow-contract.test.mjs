@@ -109,6 +109,52 @@ describe('ServiceFlow Contract Tests', () => {
     });
   });
 
+  describe('Rule 12 Mobile Clamping, Web Push, Newest-First (2026-12-12)', () => {
+    it('clamps long text with Show more toggle on mobile/tablet (Rule 12)', async () => {
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      const cssSrc = readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+      assert.ok(appSrc.includes('ClampedText'), 'ClampedText component must exist');
+      assert.ok(appSrc.includes('Show more') && appSrc.includes('Show less'), 'Show more/less toggle must exist');
+      assert.ok(cssSrc.includes('-webkit-line-clamp: 2'), '2-line clamp must exist');
+      assert.ok(cssSrc.includes('-webkit-box-orient: vertical'), 'webkit box orient must exist');
+      assert.ok(cssSrc.includes('word-break: break-word'), 'break-word must exist');
+      assert.ok(cssSrc.includes('.clamp2'), 'clamp2 class must exist');
+    });
+
+    it('implements real Web Push (SW + VAPID + subscribe routes)', async () => {
+      const src = apiSource();
+      assert.ok(src.includes('sf_push_subscriptions'), 'push subscriptions table must exist');
+      assert.ok(src.includes("subPath === '/subscribe'"), 'push subscribe route must exist');
+      assert.ok(src.includes("subPath === '/unsubscribe'"), 'push unsubscribe route must exist');
+      assert.ok(src.includes('VAPID_PUBLIC_KEY') && src.includes('VAPID_PRIVATE_KEY'), 'VAPID keys must be wired');
+      assert.ok(src.includes('sendPushToAll'), 'push sender must exist');
+      const sw = readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+      assert.ok(sw.includes("addEventListener('push'"), 'service worker push handler must exist');
+      assert.ok(sw.includes('showNotification'), 'service worker must show notifications');
+      assert.ok(sw.includes('notificationclick'), 'notification click must open /staff');
+      const vj = JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+      assert.ok((vj.headers || []).some(h => h.source === '/sw.js'), 'vercel.json must set SW headers');
+    });
+
+    it('sorts all lists newest-first with red unread pill', async () => {
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      const cssSrc = readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+      assert.ok(appSrc.includes('byNewest'), 'newest-first sorter must exist');
+      assert.ok(cssSrc.includes('#ef4444'), 'red unread pill colour must exist');
+      assert.ok(cssSrc.includes('top: -6px'), 'pill must sit at top -6px');
+      assert.ok(cssSrc.includes('border-radius: 999px'), 'pill must be fully rounded');
+    });
+
+    it('supports authenticated enquiry delete', async () => {
+      const src = apiSource();
+      assert.ok(src.includes('DELETE FROM sf_enquiries'), 'enquiry delete SQL must exist');
+      assert.ok(src.includes('DELETE FROM sf_guest_enquiries'), 'guest enquiry delete SQL must exist');
+      assert.ok(src.includes('requireAuthUser'), 'auth helper must gate deletes');
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      assert.ok(appSrc.includes('deleteEnquiry'), 'staff delete action must exist');
+    });
+  });
+
 });
 
 console.log('All contract tests completed.');

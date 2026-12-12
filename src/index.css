@@ -1167,12 +1167,12 @@ input, select, textarea { font-size: 16px !important; }
 }
 .staffShell .iconBtn .badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 9px;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
   background: #ef4444;
   color: #ffffff;
   font-size: 10px;
@@ -1515,4 +1515,30 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
 @media (min-width: 641px) and (max-width: 1024px) {
   .siamsPageShell .orbitStage { width: 100%; height: 340px; margin: 0 auto; }
   .siamsPageShell .orbitLogo { width: 104px; height: 104px; }
+}
+
+/* ===== Rule 12 — Mobile Long-Text Clamping (permanent, all projects) ===== */
+.staffShell .clampWrap { display: block; min-width: 0; max-width: 100%; }
+.staffShell .clamp2 { overflow-wrap: break-word; word-break: break-word; }
+.staffShell .clampToggle {
+  display: inline-flex; align-items: center; min-height: 44px;
+  margin-top: 2px; padding: 4px 2px;
+  background: none; border: none; cursor: pointer;
+  color: #7dd3fc; font: 700 12px 'IBM Plex Sans', Arial, sans-serif; text-decoration: underline;
+}
+.staffShell .dataTable td { overflow-wrap: break-word; }
+@media (max-width: 1024px) {
+  .staffShell .clamp2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+  .staffShell .clamp2.clampOpen {
+    display: block;
+    -webkit-line-clamp: unset;
+    -webkit-box-orient: unset;
+    overflow: visible;
+  }
 }

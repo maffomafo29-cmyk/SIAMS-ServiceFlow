@@ -45,6 +45,39 @@ function LogoLockup({ subtitle }: { subtitle?: boolean }) {
   );
 }
 
+// Rule 12 — Mobile Long-Text Clamping: clamp long text to 2 lines on
+// mobile/tablet (CSS .clamp2) with a crisp Show more / Show less toggle.
+function ClampedText({ text, toggle = true }: { text: any; toggle?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const str = String(text ?? '—');
+  const needsToggle = toggle && str.length > 90;
+  return (
+    <span className="clampWrap">
+      <span className={'clamp2' + (open ? ' clampOpen' : '')}>{str}</span>
+      {needsToggle && (
+        <button
+          type="button"
+          className="clampToggle"
+          aria-expanded={open}
+          onClick={(e: any) => { e.stopPropagation(); setOpen(v => !v); }}
+        >
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </span>
+  );
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+
 // ┌─────────────────────────────────────────────────────────┐
 // │  ROUTE 1: /  — PUBLIC ENQUIRY PAGE                      │
 // └─────────────────────────────────────────────────────────┘
@@ -60,10 +93,23 @@ function PublicPage() {
   const [headlineIdx, setHeadlineIdx] = useState(0);
   const [orbitPos, setOrbitPos] = useState<{ x: number; y: number; z: number; s: number; fixed: boolean }[]>(ORBIT_PODS.map(() => ({ x: 50, y: 50, z: 1, s: 1, fixed: false })));
   const orbitStageRef = useRef<HTMLDivElement | null>(null);
+  const orbitSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const orbitFormRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const t = setInterval(() => setHeadlineIdx(i => (i + 1) % ORBIT_HEADLINE_WORDS.length), 2800);
     return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const stageEl = orbitStageRef.current;
+    if (!stageEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const r = entry.contentRect;
+        orbitSizeRef.current = { width: r.width, height: r.height };
+      }
+    });
+    ro.observe(stageEl);
+    return () => ro.disconnect();
   }, []);
   useEffect(() => {
     let raf = 0;
@@ -71,7 +117,11 @@ function PublicPage() {
     const tick = (now: number) => {
       const el = orbitStageRef.current;
       if (el) {
-        const rect = el.getBoundingClientRect();
+        const measured = orbitSizeRef.current;
+        const liveRect = el.getBoundingClientRect();
+        const rect = measured.width > 0 && measured.height > 0
+          ? { width: measured.width, height: measured.height, left: liveRect.left, top: liveRect.top }
+          : liveRect;
         const compactOrbit = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1024px)').matches;
         let rx = Math.max(rect.width * (compactOrbit ? 0.33 : 0.34), 60);
         if (compactOrbit) {
@@ -506,6 +556,9 @@ function StaffPage() {
   const [newRecBusy, setNewRecBusy] = useState(false);
   const [newRecMsg, setNewRecMsg] = useState('');
   const [newRecMissing, setNewRecMissing] = useState<Record<string, boolean>>({});
+  const [pushStatus, setPushStatus] = useState<string>('idle');
+  const [pushMsg, setPushMsg] = useState('');
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -578,6 +631,81 @@ function StaffPage() {
     localStorage.removeItem('sfUser');
   };
 
+  const pushSupported = () =>
+    typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  const subscribePush = async (quiet: boolean) => {
+    if (!pushSupported()) {
+      if (!quiet) { setPushStatus('unsupported'); setPushMsg('Phone alerts need the installed SIAMS Staff app (or Chrome) — install the /staff PWA first, then enable alerts.'); }
+      return false;
+    }
+    try {
+      const keyResp: any = await apiGet('/api/push/vapid-public-key');
+      const publicKey: string = keyResp?.data?.publicKey || keyResp?.data?.data?.publicKey || '';
+      if (!keyResp?.ok || !publicKey) {
+        if (!quiet) { setPushStatus('unconfigured'); setPushMsg('Phone alerts are not configured on the server yet.'); }
+        return false;
+      }
+      const permission = Notification.permission;
+      if (permission === 'denied') {
+        if (!quiet) { setPushStatus('denied'); setPushMsg('Notifications are blocked for this site — allow them in browser settings, then enable alerts again.'); }
+        return false;
+      }
+      if (permission !== 'granted') {
+        if (quiet) return false;
+        const ask = await Notification.requestPermission();
+        if (ask !== 'granted') { setPushStatus('denied'); setPushMsg('Notification permission was not granted.'); return false; }
+      }
+      const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      await navigator.serviceWorker.ready;
+      let sub = await registration.pushManager.getSubscription();
+      if (!sub) {
+        sub = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey) as any,
+        });
+      }
+      const resp: any = await apiPost('/api/push/subscribe', { subscription: sub.toJSON(), userAgent: navigator.userAgent });
+      if (!resp?.ok) {
+        if (!quiet) { setPushStatus('error'); setPushMsg('Could not register this phone for alerts: ' + (resp?.error || 'server error')); }
+        return false;
+      }
+      setPushStatus('subscribed');
+      if (!quiet) setPushMsg('Phone alerts on — new enquiries, SLA warnings and contract faults will pop up on this phone.');
+      return true;
+    } catch (err: any) {
+      if (!quiet) { setPushStatus('error'); setPushMsg('Phone alerts failed: ' + String(err?.message || err).slice(0, 140)); }
+      return false;
+    }
+  };
+
+  const enablePushAlerts = async () => {
+    if (pushBusy) return;
+    setPushBusy(true); setPushMsg('');
+    try { await subscribePush(false); } finally { setPushBusy(false); }
+  };
+
+  const sendTestPush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true); setPushMsg('');
+    try {
+      const ok = await subscribePush(true);
+      if (!ok) { setPushMsg('Enable phone alerts first, then send a test.'); return; }
+      const resp: any = await apiPost('/api/push/test', {});
+      if (resp?.ok) setPushMsg('Test alert sent — it should pop up on this phone in a few seconds.');
+      else setPushMsg('Test alert failed: ' + (resp?.error || 'server error'));
+    } finally { setPushBusy(false); }
+  };
+
+  // Auto re-register an already-granted phone subscription on sign-in.
+  useEffect(() => {
+    if (!loggedIn) return;
+    if (pushSupported() && Notification.permission === 'granted') {
+      subscribePush(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedIn]);
+
   const nav: NavItem[] = [
     { name: 'Dashboard', icon: <LayoutDashboard size={17} /> },
     { name: 'Enquiries', icon: <MessageSquareMore size={17} /> },
@@ -606,40 +734,47 @@ function StaffPage() {
     const t = r?.created_at ? new Date(r.created_at) : null;
     return t && !isNaN(t.getTime()) ? t.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
   };
+  // Newest-first everywhere (created_at DESC): most recent item is always #1.
+  const byNewest = (arr: any[]) => [...(arr || [])].sort((a: any, b: any) => {
+    const ta = a?.created_at ? new Date(a.created_at).getTime() : 0;
+    const tb = b?.created_at ? new Date(b.created_at).getTime() : 0;
+    return (isNaN(tb) ? 0 : tb) - (isNaN(ta) ? 0 : ta);
+  });
   // STRICT SEPARATION: prospect enquiries (/, external channels) vs contract-client fault tickets (/clients portal)
   const isContractFault = (r: any) => r?.guest_type === 'contract' || r?.source === 'Contract Portal';
   const isClosedRow = (r: any) => r?.status === 'Resolved' || r?.status === 'Closed';
-  const contractRows = (live.guest || []).filter(isContractFault);
-  const prospectEnquiries = [
-    ...(live.guest || []).filter((r: any) => !isContractFault(r)),
-    ...(live.enquiries || []),
-  ];
+  const contractRows = byNewest((live.guest || []).filter(isContractFault));
+  const prospectEnquiries = byNewest([
+    ...(live.guest || []).filter((r: any) => !isContractFault(r)).map((r: any) => ({ ...r, __src: 'guest' })),
+    ...(live.enquiries || []).map((r: any) => ({ ...r, __src: 'enquiries' })),
+  ]);
   const openProspects = prospectEnquiries.filter((r: any) => !isClosedRow(r));
   const allEnquiries = [...prospectEnquiries, ...contractRows];
   const unresolvedList = contractRows.filter((r: any) => !isClosedRow(r));
   const resolvedList = contractRows.filter(isClosedRow);
   const contractClientLabel = (r: any) => [r?.company_id, r?.site, r?.customer_name].filter(Boolean).join(' · ') || rowName(r);
-  const pendingQuotes = (live.quotes || []).filter((r: any) => !['Accepted', 'Converted', 'Declined', 'Expired'].includes(r.status));
-  const invoicesAwaiting = (live.invoices || []).filter((r: any) => ['Pending Payment', 'Sent', 'Awaiting Payment', 'Overdue', 'Unpaid'].includes(r.status));
+  const pendingQuotes = byNewest((live.quotes || []).filter((r: any) => !['Accepted', 'Converted', 'Declined', 'Expired'].includes(r.status)));
+  const invoicesAwaiting = byNewest((live.invoices || []).filter((r: any) => ['Pending Payment', 'Sent', 'Awaiting Payment', 'Overdue', 'Unpaid'].includes(r.status)));
   const unresolvedContract = unresolvedList;
-  const notifications: Array<{ id: string; title: string; detail: string; kind: string; tab: string; refNo: string; client: string; problem: string; created: string; status: string }> = [];
+  const notifications: Array<{ id: string; title: string; detail: string; kind: string; tab: string; refNo: string; client: string; problem: string; created: string; status: string; _ts?: number }> = [];
   prospectEnquiries.slice(0, 5).forEach((r: any) => {
     if (r.status === 'Resolved' || r.status === 'Closed') return;
-    notifications.push({ id: 'p-' + (r.wo_number || r.id), kind: 'Prospect enquiry', tab: 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r) || 'Prospect', problem: String(r.request || r.subject || r.message || r.guest_type || 'New prospect enquiry'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'New enquiry') + ' — ' + (rowName(r) || 'Prospect'), detail: String(r.subject || r.message || r.guest_type || 'New prospect enquiry').slice(0, 90) });
+    notifications.push({ id: 'p-' + (r.wo_number || r.id), _ts: r.created_at ? new Date(r.created_at).getTime() : 0, kind: 'Prospect enquiry', tab: 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r) || 'Prospect', problem: String(r.request || r.subject || r.message || r.guest_type || 'New prospect enquiry'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'New enquiry') + ' — ' + (rowName(r) || 'Prospect'), detail: String(r.subject || r.message || r.guest_type || 'New prospect enquiry').slice(0, 90) });
   });
   allEnquiries.slice(0, 10).forEach((r: any) => {
     if (r.status === 'Resolved' || r.status === 'Closed') return;
     const t = r.created_at ? new Date(r.created_at).getTime() : 0;
     if (t && Date.now() - t > 5 * 60 * 1000 && Date.now() - t < 24 * 60 * 60 * 1000) {
-      notifications.push({ id: 'sla-' + (r.wo_number || r.id), kind: 'SLA due', tab: isContractFault(r) ? 'Unresolved Issues' : 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), problem: String(r.request || r.subject || r.message || 'Awaiting first response — 5-minute SLA window passed'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'Enquiry') + ' — 5-minute SLA window passed', detail: rowName(r) + ' · awaiting first response' });
+      notifications.push({ id: 'sla-' + (r.wo_number || r.id), _ts: r.created_at ? new Date(r.created_at).getTime() : 0, kind: 'SLA due', tab: isContractFault(r) ? 'Unresolved Issues' : 'Enquiries', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), problem: String(r.request || r.subject || r.message || 'Awaiting first response — 5-minute SLA window passed'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'Enquiry') + ' — 5-minute SLA window passed', detail: rowName(r) + ' · awaiting first response' });
     }
   });
   unresolvedContract.filter((r: any) => { const d = daysOpen(r); return d !== null && d >= 5; }).slice(0, 5).forEach((r: any) => {
-    notifications.push({ id: 'c-' + (r.wo_number || r.id), kind: 'Contract fault 5+ days', tab: 'Unresolved Issues', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), problem: String(r.request || r.subject || r.message || 'Contract fault open ' + daysOpen(r) + ' days'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'WO') + ' — open ' + daysOpen(r) + 'd', detail: contractClientLabel(r) });
+    notifications.push({ id: 'c-' + (r.wo_number || r.id), _ts: r.created_at ? new Date(r.created_at).getTime() : 0, kind: 'Contract fault 5+ days', tab: 'Unresolved Issues', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), problem: String(r.request || r.subject || r.message || 'Contract fault open ' + daysOpen(r) + ' days'), created: fmtTime(r), status: rowStatus(r), title: (r.wo_number || 'WO') + ' — open ' + daysOpen(r) + 'd', detail: contractClientLabel(r) });
   });
   invoicesAwaiting.slice(0, 5).forEach((r: any) => {
-    notifications.push({ id: 'i-' + (r.invoice_number || r.id), kind: 'Pending invoice', tab: 'Invoices', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), problem: String(r.description || r.job || ('Invoice ' + (r.invoice_number || '') + ' awaiting payment')), created: fmtTime(r), status: r.status || 'Pending', title: (r.invoice_number || 'Invoice') + ' — ' + (r.status || 'Pending'), detail: rowName(r) });
+    notifications.push({ id: 'i-' + (r.invoice_number || r.id), _ts: r.created_at ? new Date(r.created_at).getTime() : 0, kind: 'Pending invoice', tab: 'Invoices', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), problem: String(r.description || r.job || ('Invoice ' + (r.invoice_number || '') + ' awaiting payment')), created: fmtTime(r), status: r.status || 'Pending', title: (r.invoice_number || 'Invoice') + ' — ' + (r.status || 'Pending'), detail: rowName(r) });
   });
+  notifications.sort((a, b) => (b._ts || 0) - (a._ts || 0));
   const unreadNotifications = notifications.filter(n => !notifRead.includes(n.id));
   const unreadCount = unreadNotifications.length;
   const escHtml = (v: any) => String(v ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -843,6 +978,26 @@ function StaffPage() {
     } catch { const em = 'Catalog save failed — network error, please retry.'; setCatMsg(em); showToast('error', em); }
     finally { setCatBusy(false); }
   };
+  const [deletingId, setDeletingId] = useState('');
+  const deleteEnquiry = async (r: any) => {
+    const label = r.wo_number || rowName(r) || 'this enquiry';
+    if (!window.confirm('Delete enquiry ' + label + '? This cannot be undone.')) return;
+    setDeletingId(String(r.id || ''));
+    try {
+      const path = r.__src === 'enquiries' ? '/api/enquiries/' + r.id : '/api/guest_enquiries/' + r.id;
+      const resp: any = await apiDel(path);
+      if (resp?.status === 401) { showToast('error', 'Session expired — sign in again to delete.'); return; }
+      if (!resp?.ok) { const em = 'Delete failed: ' + (resp?.error || resp?.data?.error || 'server error'); showToast('error', em); return; }
+      showToast('success', '✓ Enquiry deleted');
+      setLive((prev: any) => ({
+        ...prev,
+        guest: (prev.guest || []).filter((x: any) => x.id !== r.id),
+        enquiries: (prev.enquiries || []).filter((x: any) => x.id !== r.id),
+      }));
+      await reloadLiveState();
+    } catch { showToast('error', 'Delete failed — network error, please retry.'); }
+    finally { setDeletingId(''); }
+  };
   const deleteCatalogItem = async (id: string) => {
     if (!window.confirm('Delete this catalog item?')) return;
     setCatBusy(true);
@@ -901,7 +1056,7 @@ function StaffPage() {
           </div>
           <div className="glass glassCardCompact" style={{ marginTop: 16 }}>
             {liveTable(['Time', 'Activity', 'Client', 'Status', ''],
-              recentRows.map((r: any) => [r.time, r.act, r.client, <span key="s" className="statNote">{r.status}</span>, pdfBtn('View PDF', { title: 'Activity', docType: 'Activity PDF', refNo: r.refNo || '—', client: r.client, clientLabel: 'Client', status: r.status, created: r.time, section: 'Dashboard', problem: String(r.act || 'Activity') })]),
+              recentRows.map((r: any) => [r.time, <ClampedText key="a" text={r.act} />, r.client, <span key="s" className="statNote">{r.status}</span>, pdfBtn('View PDF', { title: 'Activity', docType: 'Activity PDF', refNo: r.refNo || '—', client: r.client, clientLabel: 'Client', status: r.status, created: r.time, section: 'Dashboard', problem: String(r.act || 'Activity') })]),
               'No live records yet — new enquiries, quotations and invoices from Neon will appear here automatically.')}
           </div>
         </div>
@@ -912,8 +1067,8 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
-          {liveTable(['Time', 'Work Order', 'Client', 'Type', 'Status', ''],
-            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
+          {liveTable(['Time', 'Work Order', 'Client', 'Request', 'Type', 'Status', ''],
+            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button><button type="button" disabled={deletingId === String(r.id || '')} aria-label={'Delete enquiry ' + (r.wo_number || rowName(r))} onClick={() => deleteEnquiry(r)} style={{ background: 'rgba(239,68,68,0.14)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: deletingId === String(r.id || '') ? 0.6 : 1 }}>{deletingId === String(r.id || '') ? 'Deleting...' : 'Delete'}</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
             'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
@@ -925,7 +1080,7 @@ function StaffPage() {
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract-client fault tickets only (/clients portal): company · branch · reporter, WO number, Days Open badges, individual &amp; consolidated SIAMS RB PDFs.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Consolidated Unresolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'UNRESOLVED-' + unresolvedList.length, client: 'Contract Clients (' + unresolvedList.length + ' open)', status: overdue5 + ' open >5 days', created: new Date().toLocaleString('en-GB'), section: 'Unresolved Issues', problem: unresolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' (' + (daysOpen(r) ?? '—') + 'd open)').join('\n') || 'No unresolved contract issues.' })}</div>
           {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status', ''],
-            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('View PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
+            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('View PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
             'No unresolved contract issues — everything is resolved.')}
         </div>
       );
@@ -936,8 +1091,8 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Resolved Issues</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Completed contract-client work orders — consolidated PDF plus one-click invoice generation.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Consolidated Resolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'RESOLVED-' + resolvedList.length, client: 'Contract Clients (' + resolvedList.length + ' resolved)', status: 'Resolved', created: new Date().toLocaleString('en-GB'), section: 'Resolved Issues', problem: resolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' — ' + (r.technician || 'Technician TBC')).join('\n') || 'No resolved contract issues.' })}</div>
-          {liveTable(['Work Order', 'Client', 'Technician', 'Status', ''],
-            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating Invoice...' : 'Generate Invoice'}</button>{pdfBtn('View PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
+          {liveTable(['Work Order', 'Client', 'Request', 'Technician', 'Status', ''],
+            resolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, r.technician || '—', rowStatus(r), <span key="g" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer' }} disabled={genBusyId === String(r.id)} onClick={() => generateInvoice(r)}>{genBusyId === String(r.id) ? 'Generating Invoice...' : 'Generate Invoice'}</button>{pdfBtn('View PDF', { title: 'Work Order — Resolved', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Resolved Issues', problem: String(r.request || r.subject || r.message || 'Resolved contract fault'), extraRows: [['Technician', r.technician || '—']] })}</span>]),
             'No resolved contract issues yet.')}
         </div>
       );
@@ -953,7 +1108,7 @@ function StaffPage() {
             <button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(null)}>+ Create Quotation</button>
           </div>
           {liveTable(['Quote #', 'Date', 'Client', 'Job / Scope', 'Total (K)', 'Status', 'Actions'],
-            (live.quotes || []).map((r: any) => [r.quote_number || '—', fmtTime(r), rowName(r), r.job || r.description || r.request || '—', fmtK(r.total ?? r.value ?? 0), <span key="s" className="wfBadge">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportQuotePdf(r, quoteItemsOf(r))}>View PDF</button><button type="button" className="primaryBtn" disabled={convertBusyId === String(r.id)} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: convertBusyId === String(r.id) ? 0.6 : 1 }} onClick={() => convertQuoteToInvoice(r)}>{convertBusyId === String(r.id) ? 'Converting...' : 'Convert to Invoice'}</button></span>]),
+            byNewest(live.quotes || []).map((r: any) => [r.quote_number || '—', fmtTime(r), rowName(r), <ClampedText key="job" text={String(r.job || r.description || r.request || '—')} />, fmtK(r.total ?? r.value ?? 0), <span key="s" className="wfBadge">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportQuotePdf(r, quoteItemsOf(r))}>View PDF</button><button type="button" className="primaryBtn" disabled={convertBusyId === String(r.id)} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: convertBusyId === String(r.id) ? 0.6 : 1 }} onClick={() => convertQuoteToInvoice(r)}>{convertBusyId === String(r.id) ? 'Converting...' : 'Convert to Invoice'}</button></span>]),
             'No quotations yet — create one from an Enquiry row or with + Create Quotation above.')}
         </div>
       );
@@ -964,7 +1119,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Invoices</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Edit invoices and send via WhatsApp / Email. Payment status tracked live.</p>
           {liveTable(['Invoice', 'Client', 'Work Order', 'Total (K)', 'Status', ''],
-            (live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="wfPill active" style={{ cursor: 'default' }}>{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openInvoiceEditor(r)}>Edit</button>{pdfBtn('View PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: itemsSummaryText(r.items || []) || String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Total (K)', String(r.total ?? '—')]], items: (r.items || []).map((it: any) => ({ description: it.description, quantity: it.quantity || 1, unitPrice: fmtK(it.unit_price), total: fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0)) })) })}</span>]),
+            byNewest(live.invoices || []).map((r: any) => [r.invoice_number || '—', rowName(r), r.wo_number || '—', r.total ?? '—', <span key="s" className="wfPill active" style={{ cursor: 'default' }}>{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openInvoiceEditor(r)}>Edit</button>{pdfBtn('View PDF', { title: 'Invoice', docType: 'Invoice PDF', refNo: r.invoice_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.customer_contact || r.contact || '', status: rowStatus(r), created: fmtTime(r), section: 'Invoices', problem: itemsSummaryText(r.items || []) || String(r.description || r.job || ('Invoice ' + (r.invoice_number || ''))), extraRows: [['Work Order', r.wo_number || '—'], ['Subtotal (K)', String(r.subtotal ?? '—')], ['VAT (16%) (K)', String(r.vat ?? '—')], ['Total (K)', String(r.total ?? '—')]], items: (r.items || []).map((it: any) => ({ description: it.description, quantity: it.quantity || 1, unitPrice: fmtK(it.unit_price), total: fmtK(Number(it.quantity || 1) * Number(it.unit_price || 0)) })) })}</span>]),
             'No invoices yet — generate one from a resolved issue.')}
         </div>
       );
@@ -1170,7 +1325,7 @@ function StaffPage() {
             <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>SIAMS RB Staff Operations Dashboard</p>
           </div>
           <div className="headerActionGroup staffActions">
-            <button type="button" className="iconBtn" aria-label="Notifications" aria-haspopup="true" aria-expanded={notifOpen} onClick={(e) => { e.stopPropagation(); setNotifOpen(v => !v); }} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.10)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.24)', cursor: 'pointer' }}>
+            <button type="button" className="iconBtn" aria-label={unreadCount > 0 ? 'Notifications, ' + unreadCount + ' unread' : 'Notifications'} aria-haspopup="true" aria-expanded={notifOpen} onClick={(e) => { e.stopPropagation(); setNotifOpen(v => !v); }} style={{ borderRadius: 10, padding: 10, background: 'rgba(255,255,255,0.10)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.24)', cursor: 'pointer', position: 'relative' }}>
               <Bell size={18} />
               {unreadCount > 0 && <span className="badge">{unreadCount}</span>}
             </button>
@@ -1190,13 +1345,21 @@ function StaffPage() {
               </div>
             </div>
             <p style={{ color: '#dbeafe', fontSize: 12, margin: '0 0 14px' }}>{unreadCount} unread · prospect enquiries, SLA timers, contract faults open 5+ days, pending invoices</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
+              {pushStatus === 'subscribed' ? (
+                <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>🔔 Phone alerts on — send test alert</button>
+              ) : (
+                <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Enabling…' : '🔔 Enable Phone Alerts'}</button>
+              )}
+              {pushMsg && <div role="status" style={{ color: pushStatus === 'subscribed' ? '#86efac' : '#fecaca', fontSize: 12 }}>{pushMsg}</div>}
+            </div>
             {notifications.length === 0 ? (
               <div className="notifItem"><b style={{ color: '#ffffff', fontSize: 13 }}>All caught up</b><div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>No new prospect enquiries, SLA dues, aged contract faults, or pending invoices.</div></div>
             ) : notifications.map(n => (
               <button key={n.id} type="button" className="notifItem" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1, cursor: 'pointer' }} onClick={() => openNotification(n.id)} aria-label={'Open notification ' + n.title}>
                 <span style={{ display: 'block', fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</span>
                 <span style={{ display: 'block', color: '#ffffff', fontWeight: 600, fontSize: 13, marginTop: 4 }}>{n.title}</span>
-                <span style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
+                <span className="clamp2" style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
               </button>
             ))}
             <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setNotifCenterOpen(true); setNotifOpen(false); setSelectedNotifId(notifications[0]?.id || null); }} style={{ width: '100%', marginTop: 14, padding: '10px 16px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>View Details</button>
@@ -1224,7 +1387,7 @@ function StaffPage() {
                     <button key={n.id} type="button" className={'notifCenterItem' + (selectedNotif && selectedNotif.id === n.id ? ' selected' : '')} style={{ opacity: notifRead.includes(n.id) ? 0.65 : 1 }} onClick={() => { setSelectedNotifId(n.id); markOneRead(n.id); }}>
                       <span style={{ display: 'block', fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</span>
                       <span style={{ display: 'block', color: '#ffffff', fontWeight: 600, fontSize: 14, marginTop: 4 }}>{n.title}</span>
-                      <span style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
+                      <span className="clamp2" style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
                     </button>
                   ))}
                 </div>
@@ -1239,7 +1402,7 @@ function StaffPage() {
                         <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Status</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.status}</td></tr>
                         <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Timestamp</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.created}</td></tr>
                         <tr><td style={{ padding: '10px 8px', color: '#dbeafe' }}>Section</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.tab}</td></tr>
-                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe', verticalAlign: 'top' }}>Problem / Description</td><td style={{ padding: '10px 8px', color: '#ffffff' }}>{selectedNotif.problem}</td></tr>
+                        <tr><td style={{ padding: '10px 8px', color: '#dbeafe', verticalAlign: 'top' }}>Problem / Description</td><td style={{ padding: '10px 8px', color: '#ffffff' }}><ClampedText text={selectedNotif.problem} /></td></tr>
                       </tbody>
                     </table>
                     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>

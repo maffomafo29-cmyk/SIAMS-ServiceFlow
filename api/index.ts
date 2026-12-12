@@ -60,7 +60,130 @@ async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
   return [];
 }
 
+
+// ========== WEB PUSH (VAPID + RFC8291 aes128gcm, built-in crypto only) ==========
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:siamsrb@outlook.com';
+
+function b64urlToBuf(v: string): Buffer {
+  return Buffer.from(String(v || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+function bufToB64url(b: Buffer): string {
+  return b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function requireAuthUser(req: any) {
+  const token = String((req.headers && req.headers.authorization) || '').replace('Bearer ', '');
+  if (!token) return null;
+  const rows: any = await neonSql(
+    `SELECT u.id, u.email, u.role, u.full_name FROM sf_sessions s JOIN sf_users u ON u.id = s.user_id WHERE s.token = $1 AND s.expires_at > NOW()`,
+    [token]
+  );
+  return rows && rows[0] ? rows[0] : null;
+}
+
+function vapidAuthorization(endpoint: string): string {
+  const aud = new URL(endpoint).origin;
+  const header = bufToB64url(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = bufToB64url(Buffer.from(JSON.stringify({ sub: VAPID_SUBJECT, aud, exp: now + 12 * 3600, iat: now })));
+  const input = header + '.' + payload;
+  const keyObj = crypto.createPrivateKey({ key: b64urlToBuf(VAPID_PRIVATE_KEY), format: 'der', type: 'pkcs8' });
+  const signer = crypto.createSign('SHA256');
+  signer.update(input); signer.end();
+  const sig = signer.sign({ key: keyObj, dsaEncoding: 'ieee-p1363' } as any);
+  return 'vapid t=' + input + '.' + bufToB64url(sig) + ', k=' + VAPID_PUBLIC_KEY;
+}
+
+function encryptPushPayload(plaintext: Buffer, subPublic: Buffer, subAuth: Buffer): Buffer {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey();
+  const shared = ecdh.computeSecret(subPublic);
+  const salt = crypto.randomBytes(16);
+  const info = Buffer.concat([Buffer.from('WebPush: info\0'), subPublic, asPublic]);
+  const prk = crypto.createHmac('sha256', subAuth).update(shared).digest();
+  const t1 = crypto.createHmac('sha256', prk).update(Buffer.concat([info, Buffer.from([1])])).digest();
+  const cek = t1.subarray(0, 16);
+  const nonce = t1.subarray(16, 28);
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce, { authTagLength: 16 } as any);
+  const record = Buffer.concat([plaintext, Buffer.from([2])]);
+  const enc = Buffer.concat([cipher.update(record), cipher.final(), (cipher as any).getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096, 0);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, enc]);
+}
+
+async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return 'unconfigured';
+  try {
+    const body = encryptPushPayload(Buffer.from(JSON.stringify(payload)), b64urlToBuf(sub.p256dh), b64urlToBuf(sub.auth));
+    const res = await fetch(sub.endpoint, {
+      method: 'POST',
+      headers: {
+        'Authorization': vapidAuthorization(sub.endpoint),
+        'Content-Type': 'application/octet-stream',
+        'Content-Encoding': 'aes128gcm',
+        'TTL': '86400',
+        'Urgency': 'high',
+      } as any,
+      body: body as any,
+    });
+    if (res.status === 404 || res.status === 410) {
+      await neonSql(`DELETE FROM sf_push_subscriptions WHERE endpoint = $1`, [sub.endpoint]);
+      return 'gone';
+    }
+    if (!res.ok) console.error('push send failed', res.status, String(sub.endpoint).slice(0, 60));
+    return res.ok ? 'sent' : 'failed';
+  } catch (err: any) {
+    console.error('push send error', String((err && err.message) || err).slice(0, 160));
+    return 'failed';
+  }
+}
+
+async function sendPushToAll(title: string, bodyText: string, urlPath: string = '/staff') {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return { sent: 0, failed: 0, total: 0, unconfigured: true };
+  try {
+    await neonSql(`CREATE TABLE IF NOT EXISTS sf_push_subscriptions (id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text, user_id TEXT, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, user_agent TEXT, active BOOLEAN DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW(), last_seen_at TIMESTAMPTZ DEFAULT NOW())`);
+    const subs: any = await neonSql(`SELECT * FROM sf_push_subscriptions WHERE active IS DISTINCT FROM FALSE`);
+    let sent = 0, failed = 0;
+    for (const sub of subs || []) {
+      const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/apple-touch-icon.png', badge: '/icon-192.png', url: urlPath, tag: 'siams-' + Date.now() });
+      if (r === 'sent') sent++; else failed++;
+    }
+    return { sent, failed, total: (subs || []).length };
+  } catch (err: any) {
+    console.error('sendPushToAll error', String((err && err.message) || err).slice(0, 160));
+    return { sent: 0, failed: 0, total: 0 };
+  }
+}
+
+async function pushSlaWarnings() {
+  try {
+    const rows: any = await neonSql(`SELECT wo_number, customer_name, request FROM sf_guest_enquiries WHERE guest_type <> 'contract' AND status IN ('New','Assigned') AND created_at < NOW() - INTERVAL '5 minutes' AND created_at > NOW() - INTERVAL '24 hours' ORDER BY created_at ASC LIMIT 5`);
+    if (rows && rows.length > 0) {
+      const first = rows[0];
+      await sendPushToAll('SLA warning — SIAMS RB', rows.length + ' enquir' + (rows.length === 1 ? 'y' : 'ies') + ' past the 5-minute SLA window. First: ' + (first.wo_number || '') + ' — ' + String(first.customer_name || first.request || '').slice(0, 90), '/staff');
+      return rows.length;
+    }
+  } catch {}
+  return 0;
+}
+
 async function runMigrations() {
+  await neonSql(`
+    CREATE TABLE IF NOT EXISTS sf_push_subscriptions (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      user_id TEXT,
+      endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_agent TEXT,
+      active BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
   await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_users (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -491,6 +614,7 @@ async function insertExternalEnquiry(externalId: string | null, source: string, 
       `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
       [enquiry.id, customer || 'Unknown', request]
     );
+    try { await sendPushToAll('New SIAMS RB enquiry', (customer || source || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
   }
   return { enquiry, duplicate: false };
 }
@@ -816,6 +940,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             [enquiry.id, customer || 'Unknown', request]
           );
         }
+        try { await sendPushToAll('New SIAMS RB enquiry', (customer || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, enquiry: enquiry || { customer, contact, site: site || '—', request, status: 'New' } });
         return;
       }
@@ -1003,6 +1128,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             accountCreated = true; // already exists - graceful
           }
         }
+        try { await sendPushToAll('New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request }, wo_number: wonum, accountCreated });
         return;
       }
@@ -1060,6 +1186,7 @@ if (req.method === 'POST' && subPath === '/logout') {
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
         );
         const row = Array.isArray(insertResult) && insertResult.length > 0 ? insertResult[0] : undefined;
+        try { await sendPushToAll(guest_type === 'contract' ? 'New contract fault reported' : 'New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, data: row || { wo_number: wonum, customer_name, contact, site, request } });
         return;
       }
@@ -1073,6 +1200,14 @@ if (req.method === 'POST' && subPath === '/logout') {
         const [row]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [id]);
         if (!row) { res.status(404).json({ error: 'Not found' }); return; }
         res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      if (req.method === 'DELETE') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+        await neonSql(`DELETE FROM sf_enquiry_messages WHERE enquiry_id = $1`, [id]);
+        await neonSql(`DELETE FROM sf_guest_enquiries WHERE id = $1`, [id]);
+        res.status(200).json({ ok: true });
         return;
       }
       if (req.method === 'PUT') {
@@ -1130,6 +1265,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             [row.id, reporter || 'Contract Client', (equipment || '') + ' — ' + (fault || '')]
           );
         }
+        try { await sendPushToAll('New contract fault reported', (reporter || company || 'Contract client') + ' — ' + String((equipment || '') + ' ' + (fault || '')).slice(0, 120), '/staff'); } catch {}
         res.status(201).json({ ok: true, wo_number: wonum, data: row || { wo_number: wonum } });
         return;
       }
@@ -1158,6 +1294,75 @@ if (req.method === 'POST' && subPath === '/logout') {
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== WEB PUSH ROUTES ==========
+    if (path.startsWith('/api/push')) {
+      const subPath = path.replace('/api/push', '');
+
+      if (req.method === 'GET' && subPath === '/vapid-public-key') {
+        res.status(200).json({ ok: true, publicKey: VAPID_PUBLIC_KEY, configured: !!VAPID_PUBLIC_KEY });
+        return;
+      }
+
+      if (req.method === 'POST' && subPath === '/subscribe') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+        const body = req.body || {};
+        const sub = body.subscription || body;
+        const endpoint = sub && sub.endpoint;
+        const keys = sub && sub.keys;
+        if (!endpoint || !keys || !keys.p256dh || !keys.auth) { res.status(400).json({ error: 'Invalid subscription' }); return; }
+        await neonSql(
+          `INSERT INTO sf_push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, active, last_seen_at)
+           VALUES ($1,$2,$3,$4,$5,TRUE,NOW())
+           ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, active = TRUE, last_seen_at = NOW()`,
+          [authUser.id || null, endpoint, keys.p256dh, keys.auth, body.userAgent || (req.headers && req.headers['user-agent']) || null]
+        );
+        res.status(201).json({ ok: true });
+        return;
+      }
+
+      if ((req.method === 'POST' || req.method === 'DELETE') && subPath === '/unsubscribe') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+        const body = req.body || {};
+        const endpoint = body.endpoint || (body.subscription && body.subscription.endpoint);
+        if (!endpoint) { res.status(400).json({ error: 'Endpoint required' }); return; }
+        await neonSql(`UPDATE sf_push_subscriptions SET active = FALSE WHERE endpoint = $1`, [endpoint]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      if (req.method === 'POST' && subPath === '/test') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+        const result: any = await sendPushToAll('SIAMS RB push test', 'Phone alerts are working — new enquiries will pop up here.', '/staff');
+        res.status(200).json({ ok: true, result });
+        return;
+      }
+
+      if (req.method === 'POST' && subPath === '/sla-check') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser && !checkSecret(req)) { res.status(401).json({ error: 'Authentication required' }); return; }
+        const count = await pushSlaWarnings();
+        res.status(200).json({ ok: true, slaWarnings: count });
+        return;
+      }
+
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
+
+    // ========== EXPLICIT ENQUIRY DELETE (requireAuth) ==========
+    if (req.method === 'DELETE' && path.match(/^\\/api\\/enquiries\\/([a-f0-9-]+)$/)) {
+      const delId = path.match(/^\\/api\\/enquiries\\/([a-f0-9-]+)$/)[1];
+      const authUser: any = await requireAuthUser(req);
+      if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+      await neonSql(`DELETE FROM sf_enquiry_messages WHERE enquiry_id = $1`, [delId]);
+      await neonSql(`DELETE FROM sf_enquiries WHERE id = $1`, [delId]);
+      res.status(200).json({ ok: true });
       return;
     }
 
@@ -1467,6 +1672,7 @@ if (req.method === 'POST' && subPath === '/logout') {
             invoices_pending_payment: pendingInv.length,
             total_outstanding: pendingInv.reduce((sum: number, i: any) => sum + Number(i.total || 0), 0),
           };
+          try { await pushSlaWarnings(); } catch {}
           res.status(200).json({ ok: true, briefing });
           return;
         } catch (err: any) {
