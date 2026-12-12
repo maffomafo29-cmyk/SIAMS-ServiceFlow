@@ -32,6 +32,13 @@ describe('ServiceFlow Contract Tests', () => {
       assert.ok(bridgeSource().includes('REPLY_TO_EMAIL'), 'bridge must set Reply-To on outbound replies');
       assert.ok(bridgeSource().includes('extractForwardedSender'), 'bridge must recover original sender from forwarded mail');
       assert.ok(bridgeSource().includes('imap.gmail.com') && bridgeSource().includes('smtp.gmail.com'), 'bridge must support Gmail hosts');
+      assert.ok(bridgeSource().includes('SYSTEM_SENDER_DOMAINS') && bridgeSource().includes('@google.com') && bridgeSource().includes('@microsoft.com') && bridgeSource().includes('isSystemSender'), 'bridge must skip system/no-reply senders');
+      const appSrc = readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+      const cssSrc = readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+      assert.ok(appSrc.includes('ORBIT_PODS') && appSrc.includes('orbitStage') && appSrc.includes('Snowflake') && appSrc.includes('ThermometerSun') && appSrc.includes('ShieldCheck'), 'kinetic orbiting hero pods must exist');
+      assert.ok(appSrc.includes('restored fast') && appSrc.includes('2800'), 'kinetic rotating headline must cycle every 2.8s');
+      assert.ok(appSrc.includes('selectOrbitPod'), 'orbiting pod click must select a form category');
+      assert.ok(cssSrc.includes('.orbitStage') && cssSrc.includes('overflow: hidden'), 'orbit stage CSS must be contained');
       assert.ok(apiSource().includes('duplicates'), 'Meta intake must report duplicates honestly');
     });
   });

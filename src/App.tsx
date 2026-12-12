@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle } from 'lucide-react';
+import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle, Snowflake, ThermometerSun, ShieldCheck } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
 
@@ -22,6 +22,14 @@ const DEFAULT_COMPANIES = [
 // ============================================================
 // COMPONENTS
 // ============================================================
+
+// Kinetic orbiting repair pods: fault on incoming/left, fixed on outgoing/right.
+const ORBIT_PODS = [
+  { key: 'ac', title: 'Air Conditioner', category: 'ac', icon: 'snow', fault: '\U0001F525 AC Warm', fixed: '\u2744\uFE0F AC 18\u00B0C Fixed \u2713' },
+  { key: 'coldroom', title: 'Cold Room / Freezer', category: 'coldroom', icon: 'thermo', fault: '\u26A0\uFE0F Cold Room +8\u00B0C', fixed: '\U0001F9CA Cold Room -18\u00B0C \u2713' },
+  { key: 'fridge', title: 'Commercial Refrigerator', category: 'maintenance', icon: 'shield', fault: '\U0001F4A7 Fridge Leak', fixed: '\u2705 Compressor Fixed' },
+];
+const ORBIT_HEADLINE_WORDS = ['cold rooms', 'air conditioning', 'refrigeration', 'maintenance'];
 
 function LogoLockup({ subtitle }: { subtitle?: boolean }) {
   return (
@@ -49,6 +57,51 @@ function PublicPage() {
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [submitMsg, setSubmitMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [headlineIdx, setHeadlineIdx] = useState(0);
+  const [orbitPos, setOrbitPos] = useState<{ x: number; y: number; z: number; s: number; fixed: boolean }[]>(ORBIT_PODS.map(() => ({ x: 50, y: 50, z: 1, s: 1, fixed: false })));
+  const orbitStageRef = useRef<HTMLDivElement | null>(null);
+  const orbitFormRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const t = setInterval(() => setHeadlineIdx(i => (i + 1) % ORBIT_HEADLINE_WORDS.length), 2800);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    let raf = 0;
+    const reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = (now: number) => {
+      const el = orbitStageRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const rx = Math.max(rect.width * 0.34, 60);
+        const ry = Math.max(rect.height * 0.36, 40);
+        const period = 14000;
+        const base = (now % period) / period * Math.PI * 2;
+        setOrbitPos(ORBIT_PODS.map((_, i) => {
+          const a = base + i * (Math.PI * 2 / ORBIT_PODS.length);
+          const cx = Math.cos(a); const cy = Math.sin(a);
+          return { x: 50 + (cx * rx / Math.max(rect.width, 1)) * 100, y: 50 + (cy * ry / Math.max(rect.height, 1)) * 100, z: cy < 0 ? 1 : 4, s: 0.82 + ((cy + 1) / 2) * 0.32, fixed: cx >= 0 };
+        }));
+      }
+      if (!reduced) raf = requestAnimationFrame(tick);
+    };
+    if (reduced) tick(0); else raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const selectOrbitPod = (cat: string) => {
+    setCategory(prev => (prev === cat ? '' : cat));
+    if (orbitFormRef.current) orbitFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const orbitTilt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = e.currentTarget; const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / Math.max(r.width, 1) - 0.5;
+    const py = (e.clientY - r.top) / Math.max(r.height, 1) - 0.5;
+    el.style.setProperty('--tiltY', `${(px * 10).toFixed(2)}deg`);
+    el.style.setProperty('--tiltX', `${(-py * 8).toFixed(2)}deg`);
+  };
+  const orbitTiltReset = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.style.setProperty('--tiltX', '0deg');
+    e.currentTarget.style.setProperty('--tiltY', '0deg');
+  };
 
   const categories = [
     { key: 'coldroom', label: 'Cold Room / Freezer' },
@@ -117,13 +170,28 @@ function PublicPage() {
       <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
         <div className="routeHeader siamsHero liquidHeroCard" style={{ width: "100%", maxWidth: "720px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
-          <LogoLockup subtitle />
-          <div className="routeEyebrow">SIAMS RB Engineering &amp; Refrigeration</div>
-          <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark">Request a Quote or Engineering Call-Out</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2></div>
+          <div className="orbitStage" ref={orbitStageRef} onPointerMove={orbitTilt} onPointerLeave={orbitTiltReset} aria-label="SIAMS RB orbiting repair services">
+            <div className="orbitCenter" aria-hidden="true">
+              <div className="orbitHalo" />
+              <img src={SIAMS_LOGO} alt="SIAMS RB logo" className="orbitLogo" />
+              <div className="orbitWordmark">SIAMS RB</div>
+              <div className="orbitWordmarkSub">ENGINEERING &amp; REFRIGERATION</div>
+            </div>
+            {ORBIT_PODS.map((pod, i) => {
+              const pos = orbitPos[i] || { x: 50, y: 50, z: 1, s: 1, fixed: false };
+              return (
+                <button key={pod.key} type="button" className={`orbitPod ${pod.icon} ${pos.fixed ? 'isFixed' : 'isFault'} ${category === pod.category ? 'active' : ''}`} style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: pos.z as any, transform: `translate(-50%,-50%) scale(${pos.s})` }} onClick={() => selectOrbitPod(pod.category)} aria-pressed={category === pod.category} aria-label={`${pod.title} - tap to select in the enquiry form`}>
+                  <span className="orbitPodIcon">{pod.icon === 'snow' ? <Snowflake size={20} /> : pod.icon === 'thermo' ? <ThermometerSun size={20} /> : <ShieldCheck size={20} />}</span>
+                  <span className="orbitPodBody"><span className="orbitPodTitle">{pod.title}</span><span className="orbitPodBadge faultBadge">{pod.fault}</span><span className="orbitPodBadge fixedBadge">{pod.fixed}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark kineticHeadline">Your <span key={headlineIdx} className="kineticWord">{ORBIT_HEADLINE_WORDS[headlineIdx]}</span> restored fast</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2></div>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
         </div>
 
-        <div className="glass glassLg glassCard">
+        <div className="glass glassLg glassCard" ref={orbitFormRef}>
           <div className="categoryChips">
             {categories.map(c => (
               <button

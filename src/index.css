@@ -1349,3 +1349,146 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .staffShell .staffBackdrop { position: fixed !important; inset: 0; z-index: 39 !important; background: rgba(4, 7, 15, 0.50) !important; backdrop-filter: blur(14px) !important; -webkit-backdrop-filter: blur(14px) !important; display: block !important; cursor: pointer; touch-action: manipulation; }
   .staffShell .staffSidebar { z-index: 40 !important; }
 }
+
+/* ============================================================
+   KINETIC ORBITING REPAIR HERO — / only (.siamsPageShell)
+   Giant SIAMS RB centerpiece + elliptical broken->fixed pods.
+   ============================================================ */
+.siamsPageShell .orbitStage {
+  position: relative;
+  width: 100%;
+  height: clamp(260px, 42vw, 380px);
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 24px;
+  perspective: 900px;
+}
+.siamsPageShell .orbitCenter {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%,-50%) rotateX(var(--tiltX, 0deg)) rotateY(var(--tiltY, 0deg));
+  transform-style: preserve-3d;
+  transition: transform .18s ease-out;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+  z-index: 3;
+  pointer-events: none;
+  width: min(62%, 340px);
+}
+.siamsPageShell .orbitHalo {
+  position: absolute;
+  left: 50%; top: 44%;
+  width: clamp(180px, 30vw, 280px); height: clamp(180px, 30vw, 280px);
+  transform: translate(-50%,-50%);
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #2d6daa, #24a5a0, #1ea155, #2d6daa);
+  filter: blur(26px) saturate(1.4);
+  opacity: .55;
+  animation: orbitHaloPulse 4.2s ease-in-out infinite;
+  z-index: 0;
+}
+@keyframes orbitHaloPulse {
+  0%,100% { transform: translate(-50%,-50%) scale(1); opacity: .45; }
+  50% { transform: translate(-50%,-50%) scale(1.12); opacity: .65; }
+}
+.siamsPageShell .orbitLogo {
+  width: clamp(96px, 18vw, 150px); height: clamp(96px, 18vw, 150px);
+  object-fit: cover; border-radius: 50%;
+  position: relative; z-index: 1;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.35), 0 18px 44px rgba(0,0,0,.55), 0 0 42px rgba(36,165,160,.45);
+  animation: orbitLogoPulse 4.2s ease-in-out infinite;
+}
+@keyframes orbitLogoPulse {
+  0%,100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+.siamsPageShell .orbitWordmark {
+  position: relative; z-index: 1;
+  margin-top: 10px;
+  font-size: clamp(1.7rem, 6vw, 2.6rem);
+  font-weight: 700; letter-spacing: .06em; line-height: 1.05;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(0,0,0,.5), 0 0 26px rgba(45,109,170,.55);
+  white-space: nowrap;
+}
+.siamsPageShell .orbitWordmarkSub {
+  position: relative; z-index: 1;
+  margin-top: 4px;
+  font-size: clamp(.58rem, 2vw, .78rem);
+  letter-spacing: .22em; font-weight: 600;
+  color: #a5f3fc;
+  text-shadow: 0 1px 8px rgba(0,0,0,.6);
+  white-space: nowrap;
+}
+.siamsPageShell .orbitPod {
+  position: absolute;
+  display: flex; align-items: center; gap: 9px;
+  min-height: 52px;
+  padding: 8px 12px 8px 9px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(6,12,24,.72));
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255,255,255,.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 14px 34px rgba(0,0,0,.5);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  max-width: 46%;
+  text-align: left;
+  will-change: left, top, transform;
+}
+.siamsPageShell .orbitPod:hover, .siamsPageShell .orbitPod:focus-visible {
+  border-color: rgba(125,211,252,.75);
+  outline: none;
+}
+.siamsPageShell .orbitPod.active { border-color: #34d399; box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 0 0 2px rgba(52,211,153,.55), 0 14px 34px rgba(0,0,0,.5); }
+.siamsPageShell .orbitPodIcon {
+  flex: 0 0 auto;
+  width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.14);
+  border: 1px solid rgba(255,255,255,.3);
+}
+.siamsPageShell .orbitPod.isFault .orbitPodIcon { color: #fbbf24; }
+.siamsPageShell .orbitPod.isFixed .orbitPodIcon { color: #6ee7b7; }
+.siamsPageShell .orbitPodBody { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.siamsPageShell .orbitPodTitle { font-size: .78rem; font-weight: 700; line-height: 1.12; white-space: nowrap; }
+.siamsPageShell .orbitPodBadge {
+  font-size: .68rem; font-weight: 700; line-height: 1.15; white-space: nowrap;
+  padding: 2px 8px; border-radius: 999px; width: fit-content; margin-top: 2px;
+  transition: opacity .35s ease, transform .35s ease;
+}
+.siamsPageShell .faultBadge { color: #fff7ed; background: linear-gradient(90deg, rgba(217,119,6,.9), rgba(220,38,38,.85)); border: 1px solid rgba(251,191,36,.65); }
+.siamsPageShell .fixedBadge { color: #052e1b; background: linear-gradient(90deg, #22d3ee, #34d399); border: 1px solid rgba(110,231,183,.8); }
+.siamsPageShell .orbitPod .fixedBadge { display: none; }
+.siamsPageShell .orbitPod.isFixed .faultBadge { display: none; }
+.siamsPageShell .orbitPod.isFixed .fixedBadge { display: inline-flex; }
+.siamsPageShell .kineticHeadline { overflow-wrap: break-word; }
+.siamsPageShell .kineticWord {
+  display: inline-block;
+  background: linear-gradient(90deg, #7dd3fc, #2dd4bf, #4ade80);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: #5eead4;
+  animation: kineticWordIn .55s ease both;
+}
+@keyframes kineticWordIn {
+  from { opacity: 0; transform: translateY(10px) scale(.97); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .siamsPageShell .orbitHalo, .siamsPageShell .orbitLogo, .siamsPageShell .kineticWord { animation: none !important; }
+  .siamsPageShell .orbitCenter { transition: none; }
+}
+@media (max-width: 640px) {
+  .siamsPageShell .orbitStage { height: clamp(230px, 62vw, 280px); margin-top: 12px; }
+  .siamsPageShell .orbitCenter { width: 58%; }
+  .siamsPageShell .orbitPod { padding: 6px 9px 6px 7px; gap: 6px; max-width: 52%; }
+  .siamsPageShell .orbitPodIcon { width: 30px; height: 30px; }
+  .siamsPageShell .orbitPodTitle { font-size: .68rem; }
+  .siamsPageShell .orbitPodBadge { font-size: .6rem; padding: 2px 6px; }
+  .siamsPageShell .orbitWordmark { font-size: clamp(1.35rem, 7vw, 1.8rem); }
+}
+@media (min-width: 641px) and (max-width: 1024px) {
+  .siamsPageShell .orbitStage { height: clamp(300px, 44vw, 360px); }
+}
