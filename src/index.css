@@ -1354,6 +1354,7 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
    KINETIC ORBITING REPAIR HERO — / only (.siamsPageShell)
    Giant SIAMS RB centerpiece + elliptical broken->fixed pods.
    ============================================================ */
+.siamsPageShell .orbitWordmarkBelow { display: none; }
 .siamsPageShell .orbitStage {
   position: relative;
   width: 100%;
@@ -1480,15 +1481,38 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .siamsPageShell .orbitHalo, .siamsPageShell .orbitLogo, .siamsPageShell .kineticWord { animation: none !important; }
   .siamsPageShell .orbitCenter { transition: none; }
 }
+@media (max-width: 1024px) {
+  /* Below-stage wordmark on mobile/tablet; desktop keeps in-center wordmark */
+  .siamsPageShell .orbitCenter .orbitWordmark,
+  .siamsPageShell .orbitCenter .orbitWordmarkSub { display: none; }
+  .siamsPageShell .orbitWordmarkBelow { display: block; margin: 14px auto 0; text-align: center; }
+  .siamsPageShell .orbitWordmarkB {
+    font-size: clamp(1.55rem, 6.5vw, 2.1rem); font-weight: 700; letter-spacing: .06em; line-height: 1.05;
+    color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.5), 0 0 26px rgba(45,109,170,.55); white-space: nowrap;
+  }
+  .siamsPageShell .orbitWordmarkSubB {
+    margin-top: 3px; font-size: clamp(.58rem, 2.2vw, .78rem); letter-spacing: .22em; font-weight: 600;
+    color: #a5f3fc; text-shadow: 0 1px 8px rgba(0,0,0,.6); white-space: nowrap;
+  }
+  /* Sleek single-line pill pods: icon + concise fault/fixed status, never wrap */
+  .siamsPageShell .orbitPod {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 999px;
+    white-space: nowrap; font-size: 11.5px; width: auto;
+    min-height: 0; max-width: none;
+  }
+  .siamsPageShell .orbitPodBody { flex-direction: row; align-items: center; gap: 6px; }
+  .siamsPageShell .orbitPodTitle { display: none; }
+  .siamsPageShell .orbitPodIcon { width: 22px; height: 22px; }
+  .siamsPageShell .orbitPodIcon svg { width: 13px; height: 13px; }
+  .siamsPageShell .orbitPodBadge { font-size: 10.5px; padding: 2px 7px; margin-top: 0; }
+}
 @media (max-width: 640px) {
-  .siamsPageShell .orbitStage { height: clamp(230px, 62vw, 280px); margin-top: 12px; }
+  .siamsPageShell .orbitStage { width: 100%; height: 270px; margin: 0 auto; }
   .siamsPageShell .orbitCenter { width: 58%; }
-  .siamsPageShell .orbitPod { padding: 6px 9px 6px 7px; gap: 6px; max-width: 52%; }
-  .siamsPageShell .orbitPodIcon { width: 30px; height: 30px; }
-  .siamsPageShell .orbitPodTitle { font-size: .68rem; }
-  .siamsPageShell .orbitPodBadge { font-size: .6rem; padding: 2px 6px; }
-  .siamsPageShell .orbitWordmark { font-size: clamp(1.35rem, 7vw, 1.8rem); }
+  .siamsPageShell .orbitLogo { width: 84px; height: 84px; }
 }
 @media (min-width: 641px) and (max-width: 1024px) {
-  .siamsPageShell .orbitStage { height: clamp(300px, 44vw, 360px); }
+  .siamsPageShell .orbitStage { width: 100%; height: 340px; margin: 0 auto; }
+  .siamsPageShell .orbitLogo { width: 104px; height: 104px; }
 }

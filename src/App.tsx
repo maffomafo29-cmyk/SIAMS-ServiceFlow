@@ -72,8 +72,9 @@ function PublicPage() {
       const el = orbitStageRef.current;
       if (el) {
         const rect = el.getBoundingClientRect();
-        const rx = Math.max(rect.width * 0.34, 60);
-        const ry = Math.max(rect.height * 0.36, 40);
+        const compactOrbit = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1024px)').matches;
+        const rx = Math.max(rect.width * (compactOrbit ? 0.33 : 0.34), 60);
+        const ry = Math.max(rect.height * (compactOrbit ? 0.28 : 0.36), 40);
         const period = 14000;
         const base = (now % period) / period * Math.PI * 2;
         setOrbitPos(ORBIT_PODS.map((_, i) => {
@@ -186,6 +187,10 @@ function PublicPage() {
                 </button>
               );
             })}
+          </div>
+          <div className="orbitWordmarkBelow" aria-hidden="true">
+            <div className="orbitWordmarkB">SIAMS RB</div>
+            <div className="orbitWordmarkSubB">ENGINEERING &amp; REFRIGERATION</div>
           </div>
           <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark kineticHeadline">Your <span key={headlineIdx} className="kineticWord">{ORBIT_HEADLINE_WORDS[headlineIdx]}</span> restored fast</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2></div>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
