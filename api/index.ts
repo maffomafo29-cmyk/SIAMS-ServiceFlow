@@ -1356,8 +1356,8 @@ if (req.method === 'POST' && subPath === '/logout') {
     }
 
     // ========== EXPLICIT ENQUIRY DELETE (requireAuth) ==========
-    if (req.method === 'DELETE' && path.match(/^\\/api\\/enquiries\\/([a-f0-9-]+)$/)) {
-      const delId = path.match(/^\\/api\\/enquiries\\/([a-f0-9-]+)$/)[1];
+    if (req.method === 'DELETE' && path.startsWith('/api/enquiries/')) {
+      const delId = path.slice('/api/enquiries/'.length);
       const authUser: any = await requireAuthUser(req);
       if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
       await neonSql(`DELETE FROM sf_enquiry_messages WHERE enquiry_id = $1`, [delId]);
