@@ -208,4 +208,66 @@ describe('ServiceFlow Contract Tests', () => {
 
 });
 
+describe('dashboard clarity, staff permissions, prospect tracking & accurate PDFs', () => {
+  const appSrc = () => readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const apiSrc = () => readFileSync(path.join(ROOT, 'api/index.ts'), 'utf8');
+  const pdfSrc = () => readFileSync(path.join(ROOT, 'src/brandedPdf.ts'), 'utf8');
+
+  it('sidebar is the crisp logical list without legacy Jobs/Clients tabs', () => {
+    const src = appSrc();
+    const navBlock = src.slice(src.indexOf('const nav: NavItem[]'), src.indexOf('const UNRESOLVED'));
+    for (const name of ['Dashboard', 'Enquiries', 'Unresolved Issues', 'Resolved Issues', 'Quotations', 'Invoices', 'Services & Products', 'Contract Clients', 'Maintenance & Assets', 'Google Reviews', 'Settings']) {
+      assert.ok(navBlock.includes("name: '" + name + "'"), 'nav must include ' + name);
+    }
+    assert.ok(!navBlock.includes("name: 'Jobs'"), 'legacy Jobs tab must be removed from nav');
+    assert.ok(!navBlock.includes("name: 'Clients'"), 'legacy Clients tab must be removed from nav');
+    assert.ok(!src.includes("case 'Jobs':"), 'Jobs case must be removed');
+    assert.ok(!src.includes("case 'Clients':"), 'Clients case must be removed');
+    assert.ok(src.includes("case 'Maintenance & Assets':"), 'merged Maintenance & Assets case must exist');
+  });
+
+  it('enquiries show Signed-Up vs Guest badges with filter pills', () => {
+    const src = appSrc();
+    assert.ok(src.includes('Signed-Up Account'), 'signed-up badge must render');
+    assert.ok(src.includes("enqFilter"), 'enquiry account filter must exist');
+    assert.ok(src.includes("'Signed-Up ('"), 'signed-up filter pill must exist');
+    assert.ok(src.includes("isSignedUp"), 'signed-up detection must use guest_type');
+    assert.ok(apiSrc().includes('account_email'), 'API must persist account_email for signed-up prospects');
+    assert.ok(src.includes('guest_type: accountCreated'), 'public form must send guest_type=registered for signed-up prospects');
+  });
+
+  it('signed-up prospect can view their own enquiries on /', () => {
+    const src = appSrc();
+    assert.ok(src.includes('/api/prospect/my-enquiries'), 'returning prospect view must call my-enquiries');
+    assert.ok(src.includes('View your enquiries'), 'returning prospect panel must exist on /');
+    assert.ok(src.includes('sfProspectToken'), 'prospect session must be stored separately from staff');
+    assert.ok(apiSrc().includes("path === '/api/prospect/my-enquiries'"), 'API my-enquiries route must exist');
+  });
+
+  it('admin staff users API: CRUD, admin-only, permissions + active gate', () => {
+    const src = apiSrc();
+    assert.ok(src.includes("path.startsWith('/api/staff-users')"), 'staff-users route must exist');
+    assert.ok(src.includes("authUser.role !== 'admin'"), 'staff-users must be admin-only');
+    for (const k of ['manage_quotes_invoices', 'resolve_work_orders', 'edit_catalog', 'delete_records']) {
+      assert.ok(src.includes(k), 'permission key ' + k + ' must exist');
+    }
+    assert.ok(src.includes('user.active === false'), 'deactivated staff must be rejected');
+    assert.ok(appSrc().includes("case 'Settings':"), 'Settings tab case must exist');
+    assert.ok(appSrc().includes('Staff Accounts'), 'staff manager UI must exist');
+    assert.ok(appSrc().includes('EyeClosed'), 'password visibility toggle must exist');
+  });
+
+  it('branded PDFs render only real document-specific data', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('realVal'), 'PDF must filter placeholder values');
+    assert.ok(src.includes('Equipment / Compartment'), 'work orders must show equipment/compartment');
+    assert.ok(src.includes('Days Open'), 'work orders must show days open');
+    assert.ok(src.includes('Reporter'), 'work orders must show reporter');
+    assert.ok(src.includes('Linked WO / Quote Ref'), 'quotes/invoices must show linked ref');
+    assert.ok(src.includes('Grand Total'), 'quote/invoice PDFs must show grand total');
+    assert.ok(src.includes('VAT (16%)'), 'quote/invoice PDFs must show 16% VAT');
+    assert.ok(!src.includes("String(v ?? '—')"), 'escHtml must not inject placeholder dashes');
+  });
+});
+
 console.log('All contract tests completed.');

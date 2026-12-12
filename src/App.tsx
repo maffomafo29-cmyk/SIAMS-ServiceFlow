@@ -112,6 +112,41 @@ function PublicPage() {
   const orbitStageRef = useRef<HTMLDivElement | null>(null);
   const orbitSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const orbitFormRef = useRef<HTMLDivElement | null>(null);
+  const [prospectEmail, setProspectEmail] = useState('');
+  const [prospectPassword, setProspectPassword] = useState('');
+  const [prospectShowPw, setProspectShowPw] = useState(false);
+  const [prospectBusy, setProspectBusy] = useState(false);
+  const [prospectMsg, setProspectMsg] = useState('');
+  const [prospectRows, setProspectRows] = useState<any[]>([]);
+  const [prospectUser, setProspectUser] = useState<any>(null);
+  const loadProspectEnquiries = async (token: string) => {
+    const r = await fetch('/api/prospect/my-enquiries', { headers: { Authorization: 'Bearer ' + token } });
+    const d = await r.json().catch(() => null);
+    if (d && d.ok) { setProspectRows(Array.isArray(d.data) ? d.data : []); setProspectUser(d.user || null); return true; }
+    setProspectMsg(d?.error || 'Could not load your enquiries — please sign in again.');
+    return false;
+  };
+  const handleProspectLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (prospectBusy) return;
+    setProspectBusy(true); setProspectMsg('');
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: prospectEmail.trim(), password: prospectPassword }) });
+      const d = await r.json().catch(() => null);
+      const token = d?.token || d?.data?.token || '';
+      if (!d?.ok || !token) { setProspectMsg(d?.error || 'Sign-in failed — check your email and password.'); return; }
+      try { localStorage.setItem('sfProspectToken', token); } catch {}
+      const ok = await loadProspectEnquiries(token);
+      if (ok) setProspectMsg('');
+    } catch { setProspectMsg('Network error — please try again.'); }
+    finally { setProspectBusy(false); }
+  };
+  useEffect(() => {
+    try {
+      const t = localStorage.getItem('sfProspectToken');
+      if (t) loadProspectEnquiries(t);
+    } catch {}
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setHeadlineIdx(i => (i + 1) % ORBIT_HEADLINE_WORDS.length), 2800);
     return () => clearInterval(t);
@@ -217,7 +252,7 @@ function PublicPage() {
         }
       }
 
-      const body = { ...formData, category, source: 'website', guestType: accountCreated ? 'registered' : 'guest' };
+      const body = { ...formData, category, source: 'website', wantAccount: accountCreated || createAccount, accountPassword: formData.password, guestType: accountCreated ? 'registered' : 'guest', guest_type: accountCreated ? 'registered' : 'guest' };
       const r = await fetch('/api/guest_enquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -335,6 +370,45 @@ function PublicPage() {
             </div>
             {submitMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#4ade80', fontWeight: 600 }}>{submitMsg}</div>}
           </form>
+        </div>
+        <div className="glass glassLg glassCard" style={{ marginTop: 18 }}>
+          <h3 style={{ margin: '0 0 6px', color: '#ffffff', fontSize: 16 }}>Already have an account? View your enquiries</h3>
+          <p style={{ color: '#dbeafe', fontSize: 13, margin: '0 0 12px' }}>Signed-up prospects: sign in with the email &amp; password you registered with to see your submitted enquiries and their status.</p>
+          <form onSubmit={handleProspectLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }} className="prospectLoginGrid">
+              <div>
+                <label className="glassLabel textOnGlass">Email</label>
+                <input className="glassInput" type="email" value={prospectEmail} onChange={e => setProspectEmail(e.target.value)} placeholder="you@company.zm" required autoComplete="email" />
+              </div>
+              <div>
+                <label className="glassLabel textOnGlass">Password</label>
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <input className="glassInput" type={prospectShowPw ? 'text' : 'password'} value={prospectPassword} onChange={e => setProspectPassword(e.target.value)} placeholder="Your password" required autoComplete="current-password" style={{ paddingRight: 34 }} />
+                  <button type="button" onClick={() => setProspectShowPw(v => !v)} aria-label={prospectShowPw ? 'Hide password' : 'Show password'} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>{prospectShowPw ? <EyeClosed size={16} /> : <Eye size={16} />}</button>
+                </div>
+              </div>
+            </div>
+            <button type="submit" className="glassBtn glassBtnPrimary" disabled={prospectBusy} style={{ padding: '12px 24px', width: '100%' }}>{prospectBusy ? 'Signing in…' : 'Sign in & view my enquiries'}</button>
+            {prospectMsg && <div role="alert" style={{ fontSize: 13, color: '#fecaca', fontWeight: 600 }}>{prospectMsg}</div>}
+          </form>
+          {prospectUser && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ color: '#ffffff', fontWeight: 700, fontSize: 14, marginBottom: 8 }}>Welcome{prospectUser.full_name ? ', ' + prospectUser.full_name : ''} — your enquiries ({prospectRows.length})</div>
+              {prospectRows.length === 0 ? (
+                <div style={{ color: '#dbeafe', fontSize: 13 }}>No enquiries found for this account yet. Submit one above and it will appear here with its status.</div>
+              ) : prospectRows.map((r: any) => (
+                <div key={r.id || r.wo_number} style={{ borderTop: '1px solid rgba(255,255,255,0.12)', padding: '10px 0' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <span style={{ color: '#ffffff', fontWeight: 700, fontSize: 13 }}>{r.wo_number || 'Enquiry'}</span>
+                    <span style={{ background: 'rgba(36,165,160,0.18)', color: '#7dd3fc', border: '1px solid rgba(36,165,160,0.45)', borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700 }}>{r.status || 'Submitted'}</span>
+                    <span style={{ color: '#dbeafe', fontSize: 12 }}>{r.created_at ? new Date(r.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+                  </div>
+                  <div style={{ color: '#dbeafe', fontSize: 13, marginTop: 4 }}>{String(r.request || '').slice(0, 220)}</div>
+                  <div style={{ color: '#93c5fd', fontSize: 12, marginTop: 2 }}>Status: {r.status || 'Submitted'}{r.technician ? ' · Technician: ' + r.technician : ''}{r.resolved_at ? ' · Resolved ' + new Date(r.resolved_at).toLocaleString('en-GB') : ''}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -576,6 +650,79 @@ function StaffPage() {
   const [pushStatus, setPushStatus] = useState<string>('idle');
   const [pushMsg, setPushMsg] = useState('');
   const [pushBusy, setPushBusy] = useState(false);
+  const STAFF_ROLES = [
+    { value: 'admin', label: 'Admin' },
+    { value: 'engineer', label: 'Engineer / Technician' },
+    { value: 'sales', label: 'Sales & Marketing' },
+    { value: 'accounts', label: 'Accounts' },
+    { value: 'operations', label: 'Operations' },
+    { value: 'marketing', label: 'Marketing' },
+  ];
+  const PERM_DEFS = [
+    { key: 'manage_quotes_invoices', label: 'Manage Quotations & Invoices' },
+    { key: 'resolve_work_orders', label: 'Resolve Work Orders' },
+    { key: 'edit_catalog', label: 'Edit Catalog' },
+    { key: 'delete_records', label: 'Delete Records' },
+  ];
+  const roleLabel = (v: string) => STAFF_ROLES.find(r => r.value === v)?.label || v || '—';
+  const defaultPermsFor = (role: string) => ({
+    manage_quotes_invoices: role === 'admin' || role === 'sales' || role === 'accounts',
+    resolve_work_orders: role === 'admin' || role === 'engineer',
+    edit_catalog: role === 'admin',
+    delete_records: role === 'admin',
+  });
+  const [staffUsers, setStaffUsers] = useState<any[]>([]);
+  const [staffBusy, setStaffBusy] = useState(false);
+  const [staffMsg, setStaffMsg] = useState('');
+  const [staffShowPw, setStaffShowPw] = useState(false);
+  const [staffForm, setStaffForm] = useState<any>({ id: '', full_name: '', email: '', password: '', role: 'engineer', active: true, permissions: defaultPermsFor('engineer') });
+  const loadStaffUsers = async () => {
+    const resp: any = await apiGet('/api/staff-users');
+    const data = resp?.data || resp?.data?.data;
+    if (resp?.ok && Array.isArray(data)) { setStaffUsers(data); return true; }
+    setStaffMsg(resp?.error || resp?.data?.error || 'Could not load staff accounts.');
+    return false;
+  };
+  useEffect(() => { if (tab === 'Settings' && loggedIn && (user as any)?.role === 'admin') loadStaffUsers(); }, [tab, loggedIn]);
+  const saveStaffUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (staffBusy) return;
+    setStaffBusy(true); setStaffMsg('');
+    try {
+      const payload: any = { full_name: staffForm.full_name, email: staffForm.email, role: staffForm.role, active: staffForm.active !== false, permissions: staffForm.permissions };
+      let resp: any;
+      if (staffForm.id) {
+        if (staffForm.password) payload.password = staffForm.password;
+        resp = await apiPut('/api/staff-users/' + staffForm.id, payload);
+      } else {
+        payload.password = staffForm.password;
+        resp = await apiPost('/api/staff-users', payload);
+      }
+      if (resp?.ok) {
+        showToast('success', '✓ Staff account saved');
+        setStaffForm({ id: '', full_name: '', email: '', password: '', role: 'engineer', active: true, permissions: defaultPermsFor('engineer') });
+        await loadStaffUsers();
+      } else {
+        setStaffMsg(resp?.error || resp?.data?.error || 'Save failed — check the details and try again.');
+      }
+    } catch { setStaffMsg('Network error — please try again.'); }
+    finally { setStaffBusy(false); }
+  };
+  const editStaffUser = (u: any) => {
+    setStaffForm({ id: u.id, full_name: u.full_name || '', email: u.email || '', password: '', role: u.role || 'operations', active: u.active !== false, permissions: { ...defaultPermsFor(u.role || ''), ...(u.permissions || {}) } });
+    setStaffMsg('');
+  };
+  const toggleStaffActive = async (u: any) => {
+    const resp: any = await apiPut('/api/staff-users/' + u.id, { active: u.active === false ? true : false });
+    if (resp?.ok) { showToast('success', u.active === false ? '✓ Staff login reactivated' : 'Staff login deactivated'); await loadStaffUsers(); }
+    else setStaffMsg(resp?.error || resp?.data?.error || 'Update failed.');
+  };
+  const deleteStaffUser = async (u: any) => {
+    if (!window.confirm('Delete staff account ' + (u.full_name || u.email) + '? This cannot be undone.')) return;
+    const resp: any = await apiDel('/api/staff-users/' + u.id);
+    if (resp?.ok) { showToast('success', '✓ Staff account deleted'); await loadStaffUsers(); }
+    else setStaffMsg(resp?.error || resp?.data?.error || 'Delete failed.');
+  };
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -874,11 +1021,8 @@ function StaffPage() {
     { name: 'Invoices', icon: <Receipt size={17} /> },
     { name: 'Services & Products', icon: <BookOpen size={17} /> },
     { name: 'Contract Clients', icon: <Users size={17} /> },
-    { name: 'Equipment', icon: <Activity size={17} /> },
-    { name: 'Maintenance', icon: <Wrench size={17} /> },
+    { name: 'Maintenance & Assets', icon: <Wrench size={17} /> },
     { name: 'Google Reviews', icon: <Star size={17} /> },
-    { name: 'Jobs', icon: <FileText size={17} /> },
-    { name: 'Clients', icon: <Users size={17} /> },
     { name: 'Settings', icon: <SettingsIcon size={17} /> }
   ];
 
@@ -1138,7 +1282,15 @@ function StaffPage() {
     finally { setCatBusy(false); }
   };
   const [deletingId, setDeletingId] = useState('');
+  const [enqFilter, setEnqFilter] = useState<'all' | 'signed' | 'guest'>('all');
+  const isSignedUp = (r: any) => r?.guest_type === 'registered';
+  const accountBadge = (r: any) => isSignedUp(r)
+    ? <span key="badge" style={{ display: 'inline-block', background: 'rgba(30,161,85,0.18)', color: '#86efac', border: '1px solid rgba(30,161,85,0.55)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>✓ Signed-Up Account</span>
+    : <span key="badge" style={{ display: 'inline-block', background: 'rgba(148,163,184,0.14)', color: '#cbd5e1', border: '1px solid rgba(148,163,184,0.45)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>Guest</span>;
+  const myPerms: any = (user as any)?.permissions || {};
+  const canPerm = (k: string) => (user as any)?.role === 'admin' || myPerms?.[k] === true;
   const deleteEnquiry = async (r: any) => {
+    if (!canPerm('delete_records')) { showToast('error', 'Your role does not include Delete Records permission. Ask an administrator.'); return; }
     const label = r.wo_number || rowName(r) || 'this enquiry';
     if (!window.confirm('Delete enquiry ' + label + '? This cannot be undone.')) return;
     setDeletingId(String(r.id || ''));
@@ -1225,9 +1377,14 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Enquiries</h2>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 0 12px' }} role="tablist" aria-label="Filter enquiries by account type">
+            {([['all', 'All (' + prospectEnquiries.length + ')'], ['signed', 'Signed-Up (' + prospectEnquiries.filter((r: any) => isSignedUp(r)).length + ')'], ['guest', 'Guest (' + prospectEnquiries.filter((r: any) => !isSignedUp(r)).length + ')']] as const).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={enqFilter === k} onClick={() => setEnqFilter(k)} style={{ borderRadius: 999, padding: '7px 16px', fontSize: 12, fontWeight: 800, cursor: 'pointer', minHeight: 36, border: enqFilter === k ? '1px solid rgba(36,165,160,0.9)' : '1px solid rgba(255,255,255,0.25)', background: enqFilter === k ? 'rgba(36,165,160,0.28)' : 'rgba(255,255,255,0.06)', color: '#ffffff' }}>{label}</button>
+            ))}
+          </div>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
-          {liveTable(['Time', 'Work Order', 'Client', 'Request', 'Type', 'Status', ''],
-            prospectEnquiries.map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, r.guest_type === 'registered' ? 'Signed-up prospect' : (r.source || 'Prospect'), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button><button type="button" disabled={deletingId === String(r.id || '')} aria-label={'Delete enquiry ' + (r.wo_number || rowName(r))} onClick={() => deleteEnquiry(r)} style={{ background: 'rgba(239,68,68,0.14)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: deletingId === String(r.id || '') ? 0.6 : 1 }}>{deletingId === String(r.id || '') ? 'Deleting...' : 'Delete'}</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
+          {liveTable(['Time', 'Work Order', 'Client', 'Request', 'Account', 'Status', ''],
+            prospectEnquiries.filter((r: any) => enqFilter === 'all' ? true : enqFilter === 'signed' ? isSignedUp(r) : !isSignedUp(r)).map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, accountBadge(r), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button><button type="button" disabled={deletingId === String(r.id || '')} aria-label={'Delete enquiry ' + (r.wo_number || rowName(r))} onClick={() => deleteEnquiry(r)} style={{ background: 'rgba(239,68,68,0.14)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: deletingId === String(r.id || '') ? 0.6 : 1 }}>{deletingId === String(r.id || '') ? 'Deleting...' : 'Delete'}</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
             'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
@@ -1239,7 +1396,7 @@ function StaffPage() {
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract-client fault tickets only (/clients portal): company · branch · reporter, WO number, Days Open badges, individual &amp; consolidated SIAMS RB PDFs.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Consolidated Unresolved Issues', docType: 'Consolidated Work Order PDF', refNo: 'UNRESOLVED-' + unresolvedList.length, client: 'Contract Clients (' + unresolvedList.length + ' open)', status: overdue5 + ' open >5 days', created: new Date().toLocaleString('en-GB'), section: 'Unresolved Issues', problem: unresolvedList.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' (' + (daysOpen(r) ?? '—') + 'd open)').join('\n') || 'No unresolved contract issues.' })}</div>
           {liveTable(['Work Order', 'Client', 'Request', 'Days Open', 'Status', ''],
-            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('View PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', problem: String(r.request || r.subject || r.message || 'Contract fault'), extraRows: [['Days Open', String(daysOpen(r) ?? '—') + 'd']] })]),
+            unresolvedList.map((r: any) => [r.wo_number || '—', contractClientLabel(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, <span key="d" className="statNote">{daysOpen(r) ?? '—'}d</span>, rowStatus(r), pdfBtn('View PDF', { title: 'Work Order', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Unresolved Issues', reporter: r.customer_name || r.reporter || '', equipment: r.equipment || r.branch_name || '', daysOpen: daysOpen(r) ?? '', problem: String(r.request || r.subject || r.message || 'Contract fault') })]),
             'No unresolved contract issues — everything is resolved.')}
         </div>
       );
@@ -1317,51 +1474,21 @@ function StaffPage() {
         </div>
       );
       break;
-    case 'Equipment':
+    case 'Maintenance & Assets':
       tabContent = (
         <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Equipment</h2>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Maintenance &amp; Assets</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Installed equipment register — types, sites and service status from live records.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Equipment Register', docType: 'Equipment PDF', refNo: 'EQUIPMENT-' + (live.equipment||[]).length, client: 'SIAMS RB Equipment (' + (live.equipment||[]).length + ' items)', status: 'Current register', created: new Date().toLocaleString('en-GB'), section: 'Equipment', problem: (live.equipment||[]).map((r: any) => (r.equipment_type || r.type || r.name || 'Equipment') + ' — ' + rowName(r) + ' — ' + (r.site || '—') + ' — ' + rowStatus(r)).join('\n') || 'No equipment records yet.' })}</div>
           {liveTable(['Equipment', 'Client', 'Site', 'Status', ''],
             (live.equipment || []).map((r: any) => [r.equipment_type || r.type || r.name || '—', rowName(r), r.site || '—', rowStatus(r), pdfBtn('View PDF', { title: 'Equipment', docType: 'Equipment PDF', refNo: String(r.serial_number || r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Equipment', problem: String(r.equipment_type || r.type || r.name || 'Equipment'), extraRows: [['Serial', r.serial_number || '—'], ['Technician', r.technician || '—']] })]),
             'No equipment records yet.')}
-        </div>
-      );
-      break;
-    case 'Maintenance':
-      tabContent = (
-        <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Maintenance</h2>
+          <h3 style={{ margin: '22px 0 4px', fontSize: 15, color: '#ffffff' }}>Maintenance</h3>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Planned and completed maintenance on installed equipment — service schedules and next-due items.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Maintenance Schedule', docType: 'Maintenance PDF', refNo: 'MAINTENANCE-' + (live.equipment||[]).length, client: 'SIAMS RB Maintenance (' + (live.equipment||[]).length + ' items)', status: 'Current schedule', created: new Date().toLocaleString('en-GB'), section: 'Maintenance', problem: (live.equipment||[]).map((r: any) => (r.equipment_type || r.type || r.name || 'Equipment') + ' — ' + rowName(r) + ' — next: ' + (r.next_service_due || r.next_service || 'TBC') + ' — ' + rowStatus(r)).join('\n') || 'No maintenance records yet.' })}</div>
           {liveTable(['Equipment', 'Client', 'Site', 'Next Service', 'Status', ''],
             (live.equipment || []).map((r: any) => [r.equipment_type || r.type || r.name || '—', rowName(r), r.site || '—', r.next_service_due || r.next_service || 'TBC', rowStatus(r), pdfBtn('View PDF', { title: 'Maintenance', docType: 'Maintenance PDF', refNo: String(r.serial_number || r.id || '—'), client: rowName(r), clientLabel: 'Client', site: r.site || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Maintenance', problem: String(r.equipment_type || r.type || r.name || 'Equipment maintenance'), extraRows: [['Next Service', r.next_service_due || r.next_service || 'TBC'], ['Serial', r.serial_number || '—']] })]),
             'No maintenance records yet.')}
-        </div>
-      );
-      break;
-    case 'Jobs':
-      tabContent = (
-        <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Jobs</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>All contract-client jobs (work orders) — open and completed.</p>
-          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Jobs Register', docType: 'Consolidated Work Order PDF', refNo: 'JOBS-' + contractRows.length, client: 'Contract Jobs (' + contractRows.length + ')', status: contractRows.length + ' jobs', created: new Date().toLocaleString('en-GB'), section: 'Jobs', problem: contractRows.map((r: any) => (r.wo_number || 'WO') + ' — ' + contractClientLabel(r) + ' — ' + (r.request || 'Fault') + ' — ' + rowStatus(r)).join('\n') || 'No jobs yet.' })}</div>
-          {liveTable(['Work Order', 'Client', 'Request', 'Technician', 'Status', ''],
-            contractRows.map((r: any) => [r.wo_number || '—', contractClientLabel(r), r.request || '—', r.technician || '—', rowStatus(r), pdfBtn('View PDF', { title: 'Job', docType: 'Individual Work Order PDF', refNo: r.wo_number || String(r.id || '—'), client: contractClientLabel(r), clientLabel: 'Contract Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Jobs', problem: String(r.request || r.subject || r.message || 'Contract job'), extraRows: [['Technician', r.technician || '—']] })]),
-            'No jobs yet.')}
-        </div>
-      );
-      break;
-    case 'Clients':
-      tabContent = (
-        <div className="glass glassCardCompact">
-          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Clients</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>All registered clients and prospects from live records.</p>
-          <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Clients Register', docType: 'Clients PDF', refNo: 'CLIENTS-ALL-' + ((live.customers||[]).length + (live.companies||[]).length), client: 'SIAMS RB Clients', status: 'Current register', created: new Date().toLocaleString('en-GB'), section: 'Clients', problem: [...(live.customers||[]), ...(live.companies||[])].map((r: any) => rowName(r) + ' — ' + (r.site || r.branch_name || '—') + ' — ' + (r.contact || r.phone || r.email || '—')).join('\n') || 'No clients yet.' })}</div>
-          {liveTable(['Client', 'Site', 'Contact', 'Status', ''],
-            [...(live.customers || []), ...(live.companies || [])].map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.contact || r.phone || r.email || '—', r.status || 'Active', pdfBtn('View PDF', { title: 'Client', docType: 'Client PDF', refNo: String(r.id || rowName(r)), client: rowName(r), clientLabel: 'Client', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Clients', problem: String(r.address || r.site || 'Client record') })]),
-            'No clients yet.')}
         </div>
       );
       break;
@@ -1371,6 +1498,78 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 12px', fontSize: 18, color: '#ffffff' }}>Google Reviews</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 14px', fontSize: 13 }}>Review campaigns and customer satisfaction follow-ups appear here once live records are captured.</p>
           {pdfBtn('View PDF', { title: 'Google Reviews Summary', docType: 'Reviews PDF', refNo: 'REVIEWS', client: 'SIAMS RB Customer Reviews', status: 'Summary', created: new Date().toLocaleString('en-GB'), section: 'Google Reviews', problem: 'Customer review campaigns and satisfaction follow-ups for SIAMS RB Engineering & Refrigeration, Lusaka, Zambia.' })}
+        </div>
+      );
+      break;
+    case 'Settings':
+      tabContent = (user as any)?.role !== 'admin' ? (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 8px', fontSize: 18, color: '#ffffff' }}>Settings</h2>
+          <p style={{ color: '#dbeafe', margin: 0, fontSize: 13 }}>Staff Accounts &amp; Permissions are restricted to the Admin role. Ask an administrator if you need a login or permission change.</p>
+        </div>
+      ) : (
+        <div className="glass glassCardCompact">
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Settings — Staff Accounts &amp; Permissions</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Admin only. Create staff logins, assign roles, toggle granular permissions, and activate/deactivate logins. Deactivating also signs that user out immediately.</p>
+          <form onSubmit={saveStaffUser} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label className="glassLabel textOnGlass">Name</label>
+                <input className="glassInput" value={staffForm.full_name} onChange={e => setStaffForm((f: any) => ({ ...f, full_name: e.target.value }))} placeholder="Staff full name" required />
+              </div>
+              <div>
+                <label className="glassLabel textOnGlass">Email</label>
+                <input className="glassInput" type="email" value={staffForm.email} onChange={e => setStaffForm((f: any) => ({ ...f, email: e.target.value }))} placeholder="staff@siams.co.zm" required autoComplete="email" />
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label className="glassLabel textOnGlass">Password{staffForm.id ? ' (leave blank to keep current)' : ''}</label>
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <input className="glassInput" type={staffShowPw ? 'text' : 'password'} value={staffForm.password} onChange={e => setStaffForm((f: any) => ({ ...f, password: e.target.value }))} placeholder={staffForm.id ? 'New password (optional)' : 'Set a password'} required={!staffForm.id} autoComplete="new-password" style={{ paddingRight: 34 }} />
+                  <button type="button" onClick={() => setStaffShowPw(v => !v)} aria-label={staffShowPw ? 'Hide password' : 'Show password'} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#ffffff', padding: 4, zIndex: 5 }}>{staffShowPw ? <EyeClosed size={16} /> : <Eye size={16} />}</button>
+                </div>
+              </div>
+              <div>
+                <label className="glassLabel textOnGlass">Role</label>
+                <select className="glassInput" value={staffForm.role} onChange={e => { const role = e.target.value; setStaffForm((f: any) => ({ ...f, role, permissions: defaultPermsFor(role) })); }} style={{ colorScheme: 'dark' }}>
+                  {STAFF_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <fieldset style={{ border: '1px solid rgba(255,255,255,0.18)', borderRadius: 12, padding: '12px 14px', margin: 0 }}>
+              <legend style={{ color: '#ffffff', fontSize: 13, fontWeight: 700, padding: '0 6px' }}>Permissions</legend>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {PERM_DEFS.map(pd => (
+                  <label key={pd.key} style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#dbeafe', fontSize: 13, minHeight: 44, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={staffForm.permissions?.[pd.key] === true} onChange={e => setStaffForm((f: any) => ({ ...f, permissions: { ...f.permissions, [pd.key]: e.target.checked } }))} style={{ width: 18, height: 18, accentColor: '#24a5a0', flexShrink: 0 }} />
+                    {pd.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#dbeafe', fontSize: 13, minHeight: 44, cursor: 'pointer' }}>
+              <input type="checkbox" checked={staffForm.active !== false} onChange={e => setStaffForm((f: any) => ({ ...f, active: e.target.checked }))} style={{ width: 18, height: 18, accentColor: '#24a5a0', flexShrink: 0 }} />
+              Active login (untick to deactivate)
+            </label>
+            {staffMsg && <div role="alert" style={{ background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.35)', color: '#fecaca', borderRadius: 12, padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>{staffMsg}</div>}
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button type="submit" className="primaryBtn" disabled={staffBusy} style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', opacity: staffBusy ? 0.6 : 1 }}>{staffBusy ? 'Saving…' : staffForm.id ? 'Save changes' : 'Create staff account'}</button>
+              {staffForm.id && <button type="button" className="glassBtn glassBtnOutline" onClick={() => setStaffForm({ id: '', full_name: '', email: '', password: '', role: 'engineer', active: true, permissions: defaultPermsFor('engineer') })} style={{ fontSize: 12, padding: '10px 16px', cursor: 'pointer' }}>Cancel edit</button>}
+            </div>
+          </form>
+          {liveTable(['Name', 'Email', 'Role', 'Status', 'Permissions', ''],
+            staffUsers.map((u: any) => [
+              u.full_name || '—', u.email, roleLabel(u.role),
+              u.active === false ? <span key="st" style={{ color: '#fca5a5', fontWeight: 700 }}>Deactivated</span> : <span key="st" style={{ color: '#86efac', fontWeight: 700 }}>Active</span>,
+              <span key="pm" style={{ fontSize: 12, color: '#dbeafe' }}>{PERM_DEFS.filter(pd => u.permissions?.[pd.key]).map(pd => pd.label).join(' · ') || '—'}</span>,
+              <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 12px', cursor: 'pointer' }} onClick={() => editStaffUser(u)}>Edit</button>
+                <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 12px', cursor: 'pointer' }} onClick={() => toggleStaffActive(u)}>{u.active === false ? 'Reactivate' : 'Deactivate'}</button>
+                <button type="button" aria-label={'Delete staff ' + (u.full_name || u.email)} className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 12px', cursor: 'pointer', color: '#fca5a5' }} onClick={() => deleteStaffUser(u)}>Delete</button>
+              </span>
+            ]),
+            'No staff accounts yet.')}
         </div>
       );
       break;

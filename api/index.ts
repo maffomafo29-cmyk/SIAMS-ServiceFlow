@@ -97,10 +97,12 @@ async function requireAuthUser(req: any) {
   const token = String((req.headers && req.headers.authorization) || '').replace('Bearer ', '');
   if (!token) return null;
   const rows: any = await neonSql(
-    `SELECT u.id, u.email, u.role, u.full_name FROM sf_sessions s JOIN sf_users u ON u.id = s.user_id WHERE s.token = $1 AND s.expires_at > NOW()`,
+    `SELECT u.id, u.email, u.role, u.full_name, u.permissions, u.active FROM sf_sessions s JOIN sf_users u ON u.id = s.user_id WHERE s.token = $1 AND s.expires_at > NOW()`,
     [token]
   );
-  return rows && rows[0] ? rows[0] : null;
+  if (!rows || !rows[0]) return null;
+  if (rows[0].active === false) return null;
+  return rows[0];
 }
 
 async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
@@ -194,9 +196,13 @@ async function runMigrations() {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'operations',
       full_name TEXT,
+      permissions JSONB DEFAULT '{}'::jsonb,
+      active BOOLEAN DEFAULT TRUE,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await neonSql(`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '{}'::jsonb`);
+  await neonSql(`ALTER TABLE sf_users ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE`);
   await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_sessions (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -361,6 +367,7 @@ async function runMigrations() {
       source TEXT NOT NULL DEFAULT 'Front Door',
       status TEXT NOT NULL DEFAULT 'New',
       guest_type TEXT NOT NULL DEFAULT 'guest',
+      account_email TEXT,
       company_id TEXT,
       branch_id TEXT,
       received_at TIMESTAMPTZ DEFAULT NOW(),
@@ -371,6 +378,7 @@ async function runMigrations() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await neonSql(`ALTER TABLE sf_guest_enquiries ADD COLUMN IF NOT EXISTS account_email TEXT`);
   // ===== Phase 2: Catalog items (services & products) =====
   await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_catalog_items (
@@ -542,7 +550,7 @@ async function seedContractClients() {
 const COLUMN_WHITELISTS: Record<string, string[]> = {
   sf_contract_companies: ['name', 'site', 'address', 'logo', 'active'],
   sf_contract_branches: ['company_id', 'name', 'address', 'contact_person', 'phone', 'email', 'active'],
-  sf_guest_enquiries: ['customer_name', 'contact', 'site', 'request', 'source', 'status', 'guest_type', 'company_id', 'branch_id', 'technician', 'resolution_notes', 'response_by'],
+  sf_guest_enquiries: ['customer_name', 'contact', 'site', 'request', 'source', 'status', 'guest_type', 'account_email', 'company_id', 'branch_id', 'technician', 'resolution_notes', 'response_by'],
   sf_invoices: ['invoice_number', 'guest_enquiry_id', 'customer_name', 'customer_contact', 'site', 'wo_number', 'status', 'subtotal', 'vat', 'total', 'currency', 'notes'],
   sf_invoice_items: ['invoice_id', 'catalog_item_id', 'description', 'category', 'unit', 'quantity', 'unit_price', 'line_total'],
   sf_catalog_items: ['category', 'name', 'code', 'unit', 'unit_price', 'active'],
@@ -763,6 +771,10 @@ export default async function handler(req: any, res: any) {
           res.status(401).json({ error: 'Invalid credentials' });
           return;
         }
+        if (user.active === false) {
+          res.status(403).json({ error: 'This staff account has been deactivated. Contact the administrator.' });
+          return;
+        }
         const token = generateToken();
         const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         await neonSql(
@@ -771,7 +783,7 @@ export default async function handler(req: any, res: any) {
         );
         res.status(200).json({
           ok: true, token,
-          user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
+          user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name, permissions: user.permissions || {}, active: user.active !== false },
           expires_at: expiresAt,
         });
         return;
@@ -798,7 +810,7 @@ export default async function handler(req: any, res: any) {
         const user = Array.isArray(userRows) && userRows.length > 0 ? userRows[0] : { id: null, email, role: 'client', full_name: full_name || null };
         res.status(201).json({
           ok: true,
-          user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name },
+          user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name, permissions: user.permissions || {}, active: user.active !== false },
           message: 'Account created successfully'
         });
         return;
@@ -837,6 +849,87 @@ if (req.method === 'POST' && subPath === '/logout') {
       }
 
       res.status(404).json({ error: 'Not found' });
+      return;
+    }
+
+
+    // ========== STAFF USERS (admin-only staff accounts & permissions) ==========
+    if (path.startsWith('/api/staff-users')) {
+      const authUser: any = await requireAuthUser(req);
+      if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+      if (authUser.role !== 'admin') { res.status(403).json({ error: 'Admin access required' }); return; }
+      const idMatch = path.match(/^\/api\/staff-users\/([A-Za-z0-9-]+)\/?$/);
+      const PERM_KEYS = ['manage_quotes_invoices', 'resolve_work_orders', 'edit_catalog', 'delete_records'];
+      const cleanPerms = (raw: any, role: string) => {
+        const base: any = { manage_quotes_invoices: false, resolve_work_orders: false, edit_catalog: false, delete_records: false };
+        if (role === 'admin') PERM_KEYS.forEach(k => { base[k] = true; });
+        if (raw && typeof raw === 'object') PERM_KEYS.forEach(k => { if (typeof raw[k] === 'boolean') base[k] = raw[k]; });
+        return base;
+      };
+      const ROLES = ['admin', 'engineer', 'sales', 'accounts', 'operations', 'marketing'];
+      try {
+        if (req.method === 'GET' && !idMatch) {
+          const rows: any = await neonSql(`SELECT id, email, role, full_name, permissions, active, created_at FROM sf_users WHERE role <> 'client' ORDER BY full_name ASC NULLS LAST, email ASC`);
+          res.status(200).json({ ok: true, data: rows || [] }); return;
+        }
+        if (req.method === 'POST' && !idMatch) {
+          const body = req.body || {};
+          const email = String(body.email || '').trim().toLowerCase();
+          const role = String(body.role || 'operations').trim().toLowerCase();
+          if (!email || !body.password || !body.full_name) { res.status(400).json({ error: 'Name, email and password are required' }); return; }
+          if (!ROLES.includes(role)) { res.status(400).json({ error: 'Invalid role' }); return; }
+          const existing: any = await neonSql(`SELECT id FROM sf_users WHERE lower(email) = $1`, [email]);
+          if (existing && existing[0]) { res.status(409).json({ error: 'A user with this email already exists' }); return; }
+          const perms = cleanPerms(body.permissions, role);
+          const [row]: any = await neonSql(`INSERT INTO sf_users (email, password_hash, role, full_name, permissions, active) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, email, role, full_name, permissions, active, created_at`,
+            [email, hashPassword(String(body.password)), role, String(body.full_name).trim(), JSON.stringify(perms), body.active === false ? false : true]);
+          res.status(201).json({ ok: true, data: row }); return;
+        }
+        if (idMatch && req.method === 'PUT') {
+          const id = idMatch[1]; const body = req.body || {};
+          const [cur]: any = await neonSql(`SELECT * FROM sf_users WHERE id = $1`, [id]);
+          if (!cur) { res.status(404).json({ error: 'Staff user not found' }); return; }
+          const role = body.role ? String(body.role).trim().toLowerCase() : cur.role;
+          if (body.role && !ROLES.includes(role)) { res.status(400).json({ error: 'Invalid role' }); return; }
+          const perms = body.permissions ? cleanPerms(body.permissions, role) : (cur.permissions || {});
+          const active = typeof body.active === 'boolean' ? body.active : cur.active !== false;
+          const email = body.email ? String(body.email).trim().toLowerCase() : cur.email;
+          if (email !== cur.email) {
+            const dup: any = await neonSql(`SELECT id FROM sf_users WHERE lower(email) = $1 AND id <> $2`, [email, id]);
+            if (dup && dup[0]) { res.status(409).json({ error: 'A user with this email already exists' }); return; }
+          }
+          const pw = body.password ? hashPassword(String(body.password)) : cur.password_hash;
+          const [row]: any = await neonSql(`UPDATE sf_users SET email=$1, password_hash=$2, role=$3, full_name=$4, permissions=$5, active=$6 WHERE id=$7 RETURNING id, email, role, full_name, permissions, active, created_at`,
+            [email, pw, role, body.full_name ? String(body.full_name).trim() : cur.full_name, JSON.stringify(perms), active, id]);
+          if (!active) await neonSql(`DELETE FROM sf_sessions WHERE user_id = $1`, [id]);
+          res.status(200).json({ ok: true, data: row }); return;
+        }
+        if (idMatch && req.method === 'DELETE') {
+          const id = idMatch[1];
+          if (id === authUser.id) { res.status(400).json({ error: 'You cannot delete your own account' }); return; }
+          const [cur]: any = await neonSql(`SELECT id, role FROM sf_users WHERE id = $1`, [id]);
+          if (!cur) { res.status(404).json({ error: 'Staff user not found' }); return; }
+          await neonSql(`DELETE FROM sf_sessions WHERE user_id = $1`, [id]);
+          await neonSql(`DELETE FROM sf_users WHERE id = $1`, [id]);
+          res.status(200).json({ ok: true, deleted: true }); return;
+        }
+        res.status(405).json({ error: 'Method not allowed' }); return;
+      } catch (e: any) {
+        res.status(500).json({ error: String(e && e.message || 'Staff users error').slice(0, 200) }); return;
+      }
+    }
+
+    // ========== PROSPECT: MY ENQUIRIES (signed-up returning prospect on /) ==========
+    if (path === '/api/prospect/my-enquiries') {
+      const authUser: any = await requireAuthUser(req);
+      if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+      if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return; }
+      const email = String(authUser.email || '').toLowerCase();
+      const rows: any = await neonSql(
+        `SELECT id, wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, technician, created_at, response_by, resolved_at FROM sf_guest_enquiries WHERE lower(account_email) = $1 OR lower(contact) = $1 ORDER BY created_at DESC`,
+        [email]
+      );
+      res.status(200).json({ ok: true, data: rows || [], user: { email: authUser.email, full_name: authUser.full_name || null, role: authUser.role } });
       return;
     }
 
@@ -1114,8 +1207,8 @@ if (req.method === 'POST' && subPath === '/logout') {
         const wonum = body.wo_number || body.woNumber || ('WO-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000));
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const rows: any[] = await neonSql(
-          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',${body.wantAccount ? "'registered'" : "'guest'"},$7) RETURNING *`,
-          [wonum, customer_name, contact, site, request, source, responseBy]
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',${body.wantAccount ? "'registered'" : "'guest'"},$7,$8) RETURNING *`,
+          [wonum, customer_name, contact, site, request, source, (body.email || (String(contact).includes('@') ? contact : null)), responseBy]
         );
         const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
         // Optional account creation
@@ -1165,28 +1258,29 @@ if (req.method === 'POST' && subPath === '/logout') {
         const site = body.site || body.address || body.location || '';
         const request = body.request || body.description || body.message || '';
         const source = body.source || 'Front Door';
-        const guest_type = body.guest_type || 'guest';
+        const guest_type = body.guest_type || body.guestType || (body.wantAccount ? 'registered' : 'guest');
+        const account_email = body.email || body.account_email || (contact && String(contact).includes('@') ? contact : null);
         if (!customer_name || !contact || !site || !request) {
           res.status(400).json({ error: 'Missing required fields' });
           return;
         }
         // Optional account creation
-        if (wantAccount && accountPassword) {
-          const existingResult: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [contact]);
+        if (wantAccount && accountPassword && account_email) {
+          const existingResult: any = await neonSql(`SELECT id FROM sf_users WHERE email = $1`, [account_email]);
           const existing = Array.isArray(existingResult) && existingResult.length > 0 ? existingResult[0] : undefined;
           if (!existing) {
             const passwordHash = hashPassword(accountPassword);
             const insertResult: any = await neonSql(
               `INSERT INTO sf_users (email, password_hash, role, full_name) VALUES ($1, $2, 'client', $3) RETURNING id, email`,
-              [contact, passwordHash, customer_name || null]
+              [account_email, passwordHash, customer_name || null]
             );
           }
         }
         const wonum = wo_number || (await generateWONumber());
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const insertResult: any[] = await neonSql(
-          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10) RETURNING *`,
-          [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', company_id || null, branch_id || null, responseBy]
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12) RETURNING *`,
+          [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', account_email, company_id || null, branch_id || null, responseBy]
         );
         const row = Array.isArray(insertResult) && insertResult.length > 0 ? insertResult[0] : undefined;
         try { await sendPushToAllStaff(guest_type === 'contract' ? 'New contract fault reported' : 'New SIAMS RB enquiry', (customer_name || 'Prospect') + ' — ' + String(request || '').slice(0, 120), '/staff'); } catch {}

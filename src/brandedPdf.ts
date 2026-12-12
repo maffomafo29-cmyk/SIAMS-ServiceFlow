@@ -1,4 +1,10 @@
-export const escHtml = (v: any) => String(v ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const escHtml = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// A value counts as real only when non-empty and not a placeholder dash/TBC.
+export const realVal = (v: any) => {
+  const t = String(v ?? '').trim();
+  return t && t !== '—' && t !== '-' && !/^tbc$/i.test(t) ? t : '';
+};
+const money = (n: number) => 'K ' + (Math.round(n * 100) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export type BrandedPdfItem = {
   description: string;
@@ -19,6 +25,10 @@ export type BrandedPdfData = {
   status: string;
   created: string;
   section?: string;
+  reporter?: string;
+  equipment?: string;
+  daysOpen?: string | number;
+  linkedRef?: string;
   problem: string;
   extraRows?: Array<[string, string]>;
   lines?: string[];
@@ -31,28 +41,43 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   const generated = escHtml(d.generatedAt || new Date().toLocaleString('en-GB'));
 
   const clientRows = [
-    `<tr><th>${escHtml(d.clientLabel || 'Client / Prospect')}</th><td>${escHtml(d.client)}</td></tr>`,
-    d.site ? `<tr><th>Site / Branch</th><td>${escHtml(d.site)}</td></tr>` : '',
-    d.contact ? `<tr><th>Contact</th><td>${escHtml(d.contact)}</td></tr>` : '',
+    realVal(d.client) ? `<tr><th>${escHtml(d.clientLabel || 'Client / Prospect')}</th><td>${escHtml(d.client)}</td></tr>` : '',
+    realVal(d.site) ? `<tr><th>Site / Branch</th><td>${escHtml(d.site)}</td></tr>` : '',
+    realVal(d.contact) ? `<tr><th>Contact</th><td>${escHtml(d.contact)}</td></tr>` : '',
+    realVal(d.reporter) ? `<tr><th>Reporter</th><td>${escHtml(d.reporter)}</td></tr>` : '',
+    realVal(d.equipment) ? `<tr><th>Equipment / Compartment</th><td>${escHtml(d.equipment)}</td></tr>` : '',
   ].join('');
 
-  const extra = (d.extraRows || []).map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('');
+  const extra = (d.extraRows || []).filter(([, v]) => realVal(v)).map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('');
   const docRows = [
     `<tr><th>Document Type</th><td>${escHtml(d.docType || d.title)}</td></tr>`,
     `<tr><th>Work Order / Reference</th><td><strong>${escHtml(d.refNo)}</strong></td></tr>`,
-    `<tr><th>Status</th><td>${escHtml(d.status)}</td></tr>`,
-    `<tr><th>Date / Timestamp</th><td>${escHtml(d.created)}</td></tr>`,
-    d.section ? `<tr><th>Section</th><td>${escHtml(d.section)}</td></tr>` : '',
+    realVal(d.linkedRef) ? `<tr><th>Linked WO / Quote Ref</th><td>${escHtml(d.linkedRef)}</td></tr>` : '',
+    realVal(d.status) ? `<tr><th>Status</th><td>${escHtml(d.status)}</td></tr>` : '',
+    realVal(d.created) ? `<tr><th>Reported Date</th><td>${escHtml(d.created)}</td></tr>` : '',
+    realVal(d.daysOpen) !== '' ? `<tr><th>Days Open</th><td>${escHtml(d.daysOpen)} day(s)</td></tr>` : '',
+    realVal(d.section) ? `<tr><th>Section</th><td>${escHtml(d.section)}</td></tr>` : '',
     extra,
   ].join('');
 
   let itemsHtml = '';
-  if (d.items && d.items.length > 0) {
-    const body = d.items.map(it => `<tr><td>${escHtml(it.description)}</td><td class="num">${escHtml(it.quantity ?? '1')}</td><td class="num">${escHtml(it.unitPrice ?? '—')}</td><td class="num">${escHtml(it.total ?? '—')}</td></tr>`).join('');
+  const numOf = (v: any) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? null : n; };
+  const cleanItems = (d.items || []).filter(it => realVal(it.description));
+  if (cleanItems.length > 0) {
+    const body = cleanItems.map(it => `<tr><td>${escHtml(it.description)}</td><td class="num">${escHtml(it.quantity ?? '1')}</td><td class="num">${realVal(it.unitPrice) ? escHtml(it.unitPrice) : ''}</td><td class="num">${realVal(it.total) ? escHtml(it.total) : ''}</td></tr>`).join('');
     itemsHtml = `<h3 class="sec">Itemised Detail (ZMW)</h3><table class="items"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price (K)</th><th class="num">Amount (K)</th></tr></thead><tbody>${body}</tbody></table>`;
+    const amt = cleanItems.map(it => { const t = numOf(it.total); if (t !== null) return t; const q = numOf(it.quantity) ?? 1; const u = numOf(it.unitPrice); return u !== null ? q * u : 0; });
+    if (amt.some(n => n > 0)) {
+      const sub = amt.reduce((a, b) => a + b, 0);
+      const vat = Math.round(sub * 0.16 * 100) / 100;
+      itemsHtml += `<table class="items"><tbody><tr><th>Subtotal</th><td class="num">${money(sub)}</td></tr><tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr><tr><th>Grand Total</th><td class="num"><strong>${money(sub + vat)}</strong></td></tr></tbody></table>`;
+    }
   } else if (d.lines && d.lines.length > 0) {
-    const body = d.lines.map(l => `<tr><td>${escHtml(l)}</td></tr>`).join('');
-    itemsHtml = `<h3 class="sec">Itemised Detail (ZMW)</h3><table class="items"><tbody>${body}</tbody></table>`;
+    const cleanLines = d.lines.filter(l => realVal(l));
+    if (cleanLines.length) {
+      const body = cleanLines.map(l => `<tr><td>${escHtml(l)}</td></tr>`).join('');
+      itemsHtml = `<h3 class="sec">Itemised Detail (ZMW)</h3><table class="items"><tbody>${body}</tbody></table>`;
+    }
   }
 
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(d.refNo) + ' — SIAMS RB ' + escHtml(d.title) + '</title><style>'
@@ -94,7 +119,7 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     + '<h2 class="title">' + escHtml(d.title) + '</h2>'
     + '<h3 class="sec">Client / Site Details</h3><table><tbody>' + clientRows + '</tbody></table>'
     + '<h3 class="sec">Work Order / Document Details</h3><table><tbody>' + docRows + '</tbody></table>'
-    + '<div class="problem"><h3>Fault / Scope Description</h3><p>' + escHtml(d.problem) + '</p></div>'
+    + (realVal(d.problem) && !/^no .* yet\.?$/i.test(String(d.problem).trim()) ? '<div class="problem"><h3>Fault / Scope Description</h3><p>' + escHtml(d.problem) + '</p></div>' : '')
     + itemsHtml
     + '<div class="sigs"><div class="sig"><b>Technician</b>Signature / Date</div><div class="sig"><b>Client Authorization</b>Signature / Date</div></div>'
     + '<div class="foot"><strong>SIAMS RB Engineering &amp; Refrigeration — Lusaka, Zambia</strong><br>Thank you for your business. Please quote reference ' + escHtml(d.refNo) + ' in all correspondence.</div>'
