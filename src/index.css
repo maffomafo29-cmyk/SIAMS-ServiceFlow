@@ -1344,3 +1344,8 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .staffShell .headerActionGroup { gap: 8px; }
   .staffShell .notifPanel { right: 8px; left: 8px; width: auto; }
 }
+
+@media (max-width: 900px) {
+  .staffShell .staffBackdrop { position: fixed !important; inset: 0; z-index: 39 !important; background: rgba(4, 7, 15, 0.50) !important; backdrop-filter: blur(14px) !important; -webkit-backdrop-filter: blur(14px) !important; display: block !important; cursor: pointer; touch-action: manipulation; }
+  .staffShell .staffSidebar { z-index: 40 !important; }
+}
