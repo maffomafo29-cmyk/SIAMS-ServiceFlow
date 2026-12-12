@@ -73,7 +73,12 @@ function PublicPage() {
       if (el) {
         const rect = el.getBoundingClientRect();
         const compactOrbit = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 1024px)').matches;
-        const rx = Math.max(rect.width * (compactOrbit ? 0.33 : 0.34), 60);
+        let rx = Math.max(rect.width * (compactOrbit ? 0.33 : 0.34), 60);
+        if (compactOrbit) {
+          let maxHalf = 0;
+          el.querySelectorAll('.orbitPod').forEach((node) => { const w = (node as HTMLElement).offsetWidth || 0; if (w) maxHalf = Math.max(maxHalf, w / 2); });
+          if (maxHalf > 0) rx = Math.max(40, Math.min(rx, rect.width / 2 - maxHalf * 1.14 - 8));
+        }
         const ry = Math.max(rect.height * (compactOrbit ? 0.28 : 0.36), 40);
         const period = 14000;
         const base = (now % period) / period * Math.PI * 2;
