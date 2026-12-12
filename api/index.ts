@@ -3,6 +3,7 @@
 // Database access via Neon HTTP API using fetch (built-in).
 
 import crypto from 'crypto';
+import { sendNotification } from 'web-push';
 
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'dev-secret-change-me';
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -61,17 +62,16 @@ async function neonSql(sqlText: string, params: any[] = []): Promise<any[]> {
 }
 
 
-// ========== WEB PUSH (VAPID + RFC8291 aes128gcm, built-in crypto only) ==========
-const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
-const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
-const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:siamsrb@outlook.com';
+// ========== WEB PUSH (web-push library + VAPID) ==========
+const VAPID_PUBLIC_KEY = String(process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIVATE_KEY = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || 'mailto:siamsrb@outlook.com').trim();
 
-function b64urlToBuf(v: string): Buffer {
-  return Buffer.from(String(v || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-}
-function bufToB64url(b: Buffer): string {
-  return b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
+const vapidDetails = {
+  subject: VAPID_SUBJECT,
+  publicKey: VAPID_PUBLIC_KEY,
+  privateKey: VAPID_PRIVATE_KEY,
+};
 
 async function requireAuthUser(req: any) {
   const token = String((req.headers && req.headers.authorization) || '').replace('Bearer ', '');
@@ -83,78 +83,55 @@ async function requireAuthUser(req: any) {
   return rows && rows[0] ? rows[0] : null;
 }
 
-function vapidAuthorization(endpoint: string): string {
-  const aud = new URL(endpoint).origin;
-  const header = bufToB64url(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const now = Math.floor(Date.now() / 1000);
-  const payload = bufToB64url(Buffer.from(JSON.stringify({ sub: VAPID_SUBJECT, aud, exp: now + 12 * 3600, iat: now })));
-  const input = header + '.' + payload;
-  const keyObj = crypto.createPrivateKey({ key: b64urlToBuf(VAPID_PRIVATE_KEY), format: 'der', type: 'pkcs8' });
-  const signer = crypto.createSign('SHA256');
-  signer.update(input); signer.end();
-  const sig = signer.sign({ key: keyObj, dsaEncoding: 'ieee-p1363' } as any);
-  return 'vapid t=' + input + '.' + bufToB64url(sig) + ', k=' + VAPID_PUBLIC_KEY;
-}
-
-function encryptPushPayload(plaintext: Buffer, subPublic: Buffer, subAuth: Buffer): Buffer {
-  const ecdh = crypto.createECDH('prime256v1');
-  ecdh.generateKeys();
-  const asPublic = ecdh.getPublicKey();
-  const shared = ecdh.computeSecret(subPublic);
-  const salt = crypto.randomBytes(16);
-  const info = Buffer.concat([Buffer.from('WebPush: info\0'), subPublic, asPublic]);
-  const prk = crypto.createHmac('sha256', subAuth).update(shared).digest();
-  const t1 = crypto.createHmac('sha256', prk).update(Buffer.concat([info, Buffer.from([1])])).digest();
-  const cek = t1.subarray(0, 16);
-  const nonce = t1.subarray(16, 28);
-  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce, { authTagLength: 16 } as any);
-  const record = Buffer.concat([plaintext, Buffer.from([2])]);
-  const enc = Buffer.concat([cipher.update(record), cipher.final(), (cipher as any).getAuthTag()]);
-  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096, 0);
-  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, enc]);
-}
-
 async function sendPushToSubscription(sub: any, payload: any): Promise<string> {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return 'unconfigured';
   try {
-    const body = encryptPushPayload(Buffer.from(JSON.stringify(payload)), b64urlToBuf(sub.p256dh), b64urlToBuf(sub.auth));
-    const res = await fetch(sub.endpoint, {
-      method: 'POST',
-      headers: {
-        'Authorization': vapidAuthorization(sub.endpoint),
-        'Content-Type': 'application/octet-stream',
-        'Content-Encoding': 'aes128gcm',
-        'TTL': '86400',
-        'Urgency': 'high',
-      } as any,
-      body: body as any,
-    });
-    if (res.status === 404 || res.status === 410) {
+    const subscription = {
+      endpoint: sub.endpoint,
+      keys: { p256dh: sub.p256dh, auth: sub.auth },
+    };
+    await sendNotification(subscription, JSON.stringify({
+      title: payload.title || 'SIAMS RB Notification',
+      body: payload.body || '',
+      icon: payload.icon || '/apple-touch-icon.png',
+      badge: payload.badge || '/icon-192.png',
+      tag: payload.tag || 'siams-notification',
+      url: payload.url || '/staff',
+      renotify: true,
+      timestamp: Date.now(),
+    }), { vapidDetails, TTL: 86400, urgency: 'high' });
+    return 'sent';
+  } catch (err: any) {
+    const code = err && err.statusCode;
+    if (code === 404 || code === 410) {
       await neonSql(`DELETE FROM sf_push_subscriptions WHERE endpoint = $1`, [sub.endpoint]);
       return 'gone';
     }
-    if (!res.ok) console.error('push send failed', res.status, String(sub.endpoint).slice(0, 60));
-    return res.ok ? 'sent' : 'failed';
-  } catch (err: any) {
-    console.error('push send error', String((err && err.message) || err).slice(0, 160));
+    if (!code) console.error('push send error', String((err && err.message) || err).slice(0, 160));
     return 'failed';
   }
 }
 
 async function sendPushToAll(title: string, bodyText: string, urlPath: string = '/staff') {
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return { sent: 0, failed: 0, total: 0, unconfigured: true };
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return { sent: 0, failed: 0, total: 0, errors: [] };
   try {
     await neonSql(`CREATE TABLE IF NOT EXISTS sf_push_subscriptions (id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text, user_id TEXT, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, user_agent TEXT, active BOOLEAN DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT NOW(), last_seen_at TIMESTAMPTZ DEFAULT NOW())`);
     const subs: any = await neonSql(`SELECT * FROM sf_push_subscriptions WHERE active IS DISTINCT FROM FALSE`);
     let sent = 0, failed = 0;
+    const errors: string[] = [];
     for (const sub of subs || []) {
-      const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/apple-touch-icon.png', badge: '/icon-192.png', url: urlPath, tag: 'siams-' + Date.now() });
-      if (r === 'sent') sent++; else failed++;
+      try {
+        const r = await sendPushToSubscription(sub, { title, body: bodyText, icon: '/apple-touch-icon.png', badge: '/icon-192.png', url: urlPath, tag: 'siams-' + Date.now() });
+        if (r === 'sent') sent++;
+        else { failed++; errors.push(`sub ${sub.endpoint}: ${r}`); }
+      } catch (err: any) {
+        failed++; errors.push(`exception for ${sub.endpoint}: ${err.message}`);
+      }
     }
-    return { sent, failed, total: (subs || []).length };
+    return { sent, failed, total: (subs || []).length, errors };
   } catch (err: any) {
     console.error('sendPushToAll error', String((err && err.message) || err).slice(0, 160));
-    return { sent: 0, failed: 0, total: 0 };
+    return { sent: 0, failed: 0, total: 0, errors: ['internal error'] };
   }
 }
 
@@ -170,7 +147,7 @@ async function pushSlaWarnings() {
       await sendPushToAllStaff('SLA warning — SIAMS RB', rows.length + ' enquir' + (rows.length === 1 ? 'y' : 'ies') + ' past the 5-minute SLA window. First: ' + (first.wo_number || '') + ' — ' + String(first.customer_name || first.request || '').slice(0, 90), '/staff');
       return rows.length;
     }
-  } catch {}
+  } catch { }
   return 0;
 }
 
@@ -1343,7 +1320,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const authUser: any = await requireAuthUser(req);
         if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
         const result: any = await sendPushToAllStaff('SIAMS RB push test', 'Device alerts are working — new enquiries will pop up here.', '/staff');
-        res.status(200).json({ ok: true, result });
+        res.status(200).json({ ok: true, sent: result.sent, failed: result.failed, errors: result.errors });
         return;
       }
 
