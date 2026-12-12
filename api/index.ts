@@ -110,6 +110,20 @@ async function runMigrations() {
     )
   `);
   await neonSql(`
+    CREATE TABLE IF NOT EXISTS sf_outbound_mail (
+      id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+      enquiry_id TEXT,
+      kind TEXT NOT NULL DEFAULT 'human',
+      recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      error TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      sent_at TIMESTAMPTZ
+    )
+  `);
+  await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_quotes (
       id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
       customer TEXT NOT NULL,
@@ -456,6 +470,93 @@ async function matchCatalogForText(text: string) {
   return anySvc || [];
 }
 
+
+function isEmailLike(v: any): boolean {
+  return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+}
+
+async function insertExternalEnquiry(externalId: string | null, source: string, customer: string, contact: string, site: string, request: string, metadata: any) {
+  if (externalId) {
+    const existing: any = await neonSql(`SELECT id FROM sf_enquiries WHERE external_id = $1 LIMIT 1`, [externalId]);
+    if (existing.length > 0) return { enquiry: existing[0], duplicate: true };
+  }
+  const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const rows: any[] = await neonSql(
+    `INSERT INTO sf_enquiries (external_id, source, customer, contact, site, request, status, response_mode, response_by, metadata) VALUES ($1,$2,$3,$4,$5,$6,'New',NULL,$7,$8) RETURNING *`,
+    [externalId || null, source, customer, contact, site || '—', request, responseBy, JSON.stringify(metadata || {})]
+  );
+  const enquiry = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
+  if (enquiry && enquiry.id) {
+    await neonSql(
+      `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'customer',$2,$3,FALSE)`,
+      [enquiry.id, customer || 'Unknown', request]
+    );
+  }
+  return { enquiry, duplicate: false };
+}
+
+async function queueOutboundMail(enquiry: any, kind: string, subject: string, body: string) {
+  if (!enquiry || !isEmailLike(enquiry.contact)) return null;
+  const rows: any[] = await neonSql(
+    `INSERT INTO sf_outbound_mail (enquiry_id, kind, recipient, subject, body, status) VALUES ($1,$2,$3,$4,$5,'pending') RETURNING *`,
+    [enquiry.id || null, kind, String(enquiry.contact).trim(), subject, body]
+  );
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+}
+
+function parseMetaMessages(body: any): Array<{ externalId: string | null; source: string; customer: string; contact: string; request: string; metadata: any }> {
+  const out: any[] = [];
+  const entries = Array.isArray(body && body.entry) ? body.entry : [];
+  for (const entry of entries) {
+    // Facebook Page Messenger
+    const messaging = Array.isArray(entry && entry.messaging) ? entry.messaging : [];
+    for (const m of messaging) {
+      const msg = (m && m.message) || {};
+      const text = typeof msg.text === 'string' && msg.text.trim()
+        ? msg.text.trim()
+        : (Array.isArray(msg.attachments) && msg.attachments.length ? '[Facebook attachment received]' : '');
+      if (!text) continue;
+      const senderId = String((m.sender && m.sender.id) || 'facebook-user');
+      out.push({
+        externalId: msg.mid ? String(msg.mid) : null,
+        source: 'Facebook',
+        customer: senderId,
+        contact: senderId,
+        request: text,
+        metadata: { platform: 'facebook', sender_id: senderId, recipient_id: (m.recipient && m.recipient.id) || null, timestamp: m.timestamp || null },
+      });
+    }
+    // WhatsApp Business Cloud API
+    const changes = Array.isArray(entry && entry.changes) ? entry.changes : [];
+    for (const ch of changes) {
+      const value = (ch && ch.value) || {};
+      const contacts = Array.isArray(value.contacts) ? value.contacts : [];
+      const nameByWaId: Record<string, string> = {};
+      for (const c of contacts) {
+        const waId = String((c && c.wa_id) || '');
+        const nm = c && c.profile && c.profile.name;
+        if (waId && nm) nameByWaId[waId] = String(nm);
+      }
+      const messages = Array.isArray(value.messages) ? value.messages : [];
+      for (const m of messages) {
+        const text = m && m.text && typeof m.text.body === 'string' ? m.text.body.trim() : '';
+        const request = text || (m && m.type ? `[WhatsApp ${m.type} message received]` : '');
+        if (!request) continue;
+        const from = String(m.from || 'whatsapp-user');
+        out.push({
+          externalId: m.id ? String(m.id) : null,
+          source: 'WhatsApp',
+          customer: nameByWaId[from] || from,
+          contact: from,
+          request,
+          metadata: { platform: 'whatsapp', wa_id: from, type: m.type || null, timestamp: m.timestamp || null },
+        });
+      }
+    }
+  }
+  return out;
+}
+
 export default async function handler(req: any, res: any) {
   // CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -616,6 +717,72 @@ if (req.method === 'POST' && subPath === '/logout') {
     if (path.startsWith('/api/webhooks')) {
       const subPath = path.replace('/api/webhooks', '');
 
+      // ===== META (Facebook Messenger + WhatsApp Cloud) =====
+      if (subPath === '/meta') {
+        if (req.method === 'GET') {
+          const mode = url.searchParams.get('hub.mode') || '';
+          const token = url.searchParams.get('hub.verify_token') || '';
+          const challenge = url.searchParams.get('hub.challenge') || '';
+          if (mode === 'subscribe' && token === WEBHOOK_SECRET) {
+            res.writeHead(200, { 'Content-Type': 'text/plain' });
+            res.end(challenge);
+            return;
+          }
+          res.status(403).json({ error: 'Meta webhook verification failed' });
+          return;
+        }
+        if (req.method === 'POST') {
+          const body = req.body || {};
+          const messages = parseMetaMessages(body);
+          let received = 0;
+          for (const m of messages) {
+            const r = await insertExternalEnquiry(m.externalId, m.source, m.customer, m.contact, '—', m.request, m.metadata);
+            if (r.enquiry) received++;
+          }
+          res.status(200).json({ ok: true, received });
+          return;
+        }
+        res.status(405).json({ error: 'Method not allowed' });
+        return;
+      }
+
+      // ===== OUTBOUND MAIL QUEUE (drained by bridge/outlook-bridge.mjs via SMTP) =====
+      if (subPath === '/outbound-mail') {
+        if (!checkSecret(req)) {
+          res.status(401).json({ error: 'Invalid webhook secret' });
+          return;
+        }
+        if (req.method === 'GET') {
+          const rows: any = await neonSql(`SELECT * FROM sf_outbound_mail WHERE status = 'pending' ORDER BY created_at ASC LIMIT 20`);
+          res.status(200).json({ ok: true, data: rows });
+          return;
+        }
+        res.status(405).json({ error: 'Method not allowed' });
+        return;
+      }
+      if (subPath === '/outbound-mail/ack') {
+        if (!checkSecret(req)) {
+          res.status(401).json({ error: 'Invalid webhook secret' });
+          return;
+        }
+        if (req.method === 'POST') {
+          const body = req.body || {};
+          const { id, status, error } = body;
+          if (!id || !['sent', 'failed'].includes(status)) {
+            res.status(400).json({ error: 'Missing id/status' });
+            return;
+          }
+          await neonSql(
+            `UPDATE sf_outbound_mail SET status = $2, error = $3, sent_at = CASE WHEN $2 = 'sent' THEN NOW() ELSE sent_at END WHERE id = $1`,
+            [id, status, error ? String(error).slice(0, 500) : null]
+          );
+          res.status(200).json({ ok: true });
+          return;
+        }
+        res.status(405).json({ error: 'Method not allowed' });
+        return;
+      }
+
       if (req.method === 'POST' && subPath === '/enquiry') {
         if (!checkSecret(req)) {
           res.status(401).json({ error: 'Invalid webhook secret' });
@@ -677,6 +844,7 @@ if (req.method === 'POST' && subPath === '/logout') {
           [enquiryId]
         );
         const suggestedReply = `Thank you for contacting SIAMS RB Engineering & Refrigeration regarding "${enquiry.request}". We have received your enquiry at our ${enquiry.site} site and will assess it shortly. Our team will be in touch via ${enquiry.contact}.`;
+        await queueOutboundMail(enquiry, 'ai', `Re: your SIAMS RB enquiry`, suggestedReply);
         res.status(200).json({ ok: true, shouldSendAi: true, enquiry, suggestedReply });
         return;
       }
@@ -1386,11 +1554,15 @@ if (req.method === 'POST' && subPath === '/logout') {
       if (req.method === 'POST' && entity === 'enquiries' && id && action === 'reply') {
         const body = req.body || {};
         const { message } = body;
+        const [enquiryRow]: any = await neonSql(`SELECT * FROM sf_enquiries WHERE id = $1`, [id]);
         await neonSql(`UPDATE sf_enquiries SET response_mode = 'Human', status = 'Responded' WHERE id = $1`, [id]);
         await neonSql(
           `INSERT INTO sf_enquiry_messages (enquiry_id, sender_type, sender_name, message, is_ai) VALUES ($1,'staff','Staff',$2,FALSE)`,
           [id, message || 'No message provided']
         );
+        if (enquiryRow && message) {
+          await queueOutboundMail(enquiryRow, 'human', `Re: your SIAMS RB enquiry`, String(message));
+        }
         res.status(200).json({ ok: true, message: 'Reply recorded' });
         return;
       }

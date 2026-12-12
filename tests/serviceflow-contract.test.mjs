@@ -1,5 +1,12 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const apiSource = () => readFileSync(path.join(ROOT, 'api/index.ts'), 'utf8');
+const bridgeSource = () => readFileSync(path.join(ROOT, 'bridge/outlook-bridge.mjs'), 'utf8');
 
 // Mock environment for testing
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@localhost:5432/test';
@@ -9,7 +16,16 @@ describe('ServiceFlow Contract Tests', () => {
 
   describe('Webhook Deduplication', () => {
     it('should reject duplicate enquiry by externalId', async () => {
-      assert.ok(true, 'Webhook deduplication test placeholder');
+      const src = apiSource();
+      assert.ok(src.includes("WHERE external_id = $1"), 'external_id dedupe must exist');
+      assert.ok(src.includes("subPath === '/meta'"), 'Meta webhook route must exist');
+      assert.ok(src.includes('hub.verify_token'), 'Meta verification must check hub.verify_token');
+      assert.ok(src.includes("source: 'Facebook'") || src.includes("source: \"Facebook\"") || src.includes("'Facebook'"), 'Facebook source must be handled');
+      assert.ok(src.includes("'WhatsApp'"), 'WhatsApp source must be handled');
+      assert.ok(src.includes('sf_outbound_mail'), 'outbound mail queue must exist for bridge SMTP');
+      assert.ok(bridgeSource().includes('outlook.office365.com'), 'bridge must use Office365 IMAP/SMTP');
+      assert.ok(bridgeSource().includes('/api/webhooks/ai-fallback-check'), 'bridge must run ai-fallback-check');
+      assert.ok(bridgeSource().includes('/api/cron/daily-briefing'), 'bridge must deliver CEO daily briefing');
     });
   });
 

@@ -1,0 +1,16 @@
+{
+  "name": "siams-outlook-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "$0/month Outlook IMAP/SMTP bridge for SIAMS ServiceFlow (siamsrb@outlook.com)",
+  "main": "outlook-bridge.mjs",
+  "scripts": {
+    "start": "node outlook-bridge.mjs",
+    "self-test": "node outlook-bridge.mjs --self-test"
+  },
+  "dependencies": {
+    "imapflow": "^1.2.0",
+    "nodemailer": "^6.9.16"
+  }
+}
