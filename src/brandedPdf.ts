@@ -86,7 +86,7 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     + '.foot{margin:20px 32px 0;border-top:1px solid #cbd5e1;padding-top:12px;text-align:center;font-size:12px;line-height:1.6;color:#475569}'
     + '.foot strong{color:#111827}'
     + '@media (max-width:640px){.head{padding:14px 16px 10px;gap:12px}.head img{width:64px;height:64px}.brand h1{font-size:20px}.brand .sub{font-size:11px}h2.title{margin:16px 16px 0;font-size:17px}.refbar{margin:14px 16px 0}h3.sec{margin:14px 16px 6px}table{width:calc(100% - 32px);margin:8px 16px 0;font-size:13px}.problem{margin:14px 16px 0}.sigs{margin:20px 16px 0;grid-template-columns:1fr;gap:18px}.foot{margin:16px 16px 0}}'
-    + '@media print{body{background:#ffffff}.doc{margin:0 auto;border:none;box-shadow:none;border-radius:0;max-width:780px}}'
+    + '@media print{body{background:#ffffff}.doc{margin:0;padding:14mm 16mm;box-sizing:border-box;border:none;box-shadow:none;border-radius:0;max-width:780px}}' + '@page{size:A4 portrait;margin:0}'
     + '</style></head><body><div class="doc">'
     + '<div class="rule"></div>'
     + '<div class="head"><img src="' + logoUrl + '" alt="SIAMS RB"><div class="brand"><h1>SIAMS RB</h1><p class="sub">Engineering &amp; Refrigeration</p><p class="reg">Lusaka, Zambia · Engineering, Refrigeration &amp; Maintenance Services<br>Work Orders · Quotations · Invoices · Contract Client Support</p></div></div>'
