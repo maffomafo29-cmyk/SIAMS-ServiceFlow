@@ -233,6 +233,7 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes("'Signed-Up ('"), 'signed-up filter pill must exist');
     assert.ok(src.includes("isSignedUp"), 'signed-up detection must use guest_type');
     assert.ok(apiSrc().includes('account_email'), 'API must persist account_email for signed-up prospects');
+    assert.ok(!apiSrc().includes("'$7,$8,$9,$10,$11,$12) RETURNING *`,\n          [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type"), 'guest enquiry insert must not reference a missing $12 param');
     assert.ok(src.includes('guest_type: accountCreated'), 'public form must send guest_type=registered for signed-up prospects');
   });
 

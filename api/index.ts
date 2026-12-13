@@ -1279,7 +1279,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const wonum = wo_number || (await generateWONumber());
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const insertResult: any[] = await neonSql(
-          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11,$12) RETURNING *`,
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, company_id, branch_id, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',$7,$8,$9,$10,$11) RETURNING *`,
           [wonum, customer_name, contact, site, request, source || 'Front Door', guest_type || 'guest', account_email, company_id || null, branch_id || null, responseBy]
         );
         const row = Array.isArray(insertResult) && insertResult.length > 0 ? insertResult[0] : undefined;
