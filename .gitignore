@@ -7,3 +7,4 @@ dist
 .env.bridge
 bridge/node_modules/
 bridge/.bridge-state.json
+.env*

@@ -1681,3 +1681,34 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .staffShell .quoteCreateBtn { width: 100%; min-height: 48px; }
   .staffShell .catalogActions > button { flex: 1 1 140px; }
 }
+
+
+/* ===== Rule 1 — MOBILE FIRST (99.9% phone users): 375–430px refinement pass (2026-12-13) =====
+   Applies only <=430px; >1024px desktop untouched. Zero horizontal overflow, tight cards, wrapped toolbars. */
+@media (max-width: 430px) {
+  /* Headings: clamp oversized hero/title fonts */
+  .siamsPageShell .liquidHeroCard .heroHeadlineTile h1 { font-size: 24px !important; line-height: 1.2 !important; }
+  .siamsPageShell .liquidHeroCard .heroHeadlineTile h2 { font-size: 15px !important; }
+  .panelhead, .modulehero, .refHero h2 { font-size: 18px !important; line-height: 1.25 !important; }
+  /* Card paddings: 16px 14px */
+  .panel, .module, .refCard, .sidecard, .staffShell .wfModal, .stat { padding: 16px 14px !important; }
+  .stats, .refKpis { gap: 10px !important; }
+  /* KPI grids: 2-col on phones */
+  .stats, .refKpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  /* Buttons/forms: full-width rows, >=44px */
+  .primary, .outline { min-height: 44px; }
+  .formBtnRow, .staffShell .catalogActions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .formBtnRow > *, .staffShell .catalogActions > * { width: 100%; }
+  /* Modals + notification center fit 100vw */
+  .staffShell .wfModal, .notice, .notifSheet { max-width: calc(100vw - 16px) !important; width: calc(100vw - 16px) !important; }
+  .staffShell .wfOverlay, .siamsPpvOverlay { padding: 0 !important; }
+  /* Document preview: toolbar wraps, frame fills viewport */
+  .siamsPpvBar { padding: 8px 10px !important; row-gap: 6px; }
+  .siamsPpvActions { width: 100%; justify-content: space-between; }
+  .siamsPpvBtn { flex: 1 1 auto; padding: 10px 10px !important; font-size: 13px !important; min-width: 0; }
+  .siamsPpvRef { font-size: 14px !important; }
+  .siamsPpvFrame { width: 100% !important; height: 100% !important; }
+  /* Global overflow guard */
+  .siamsPageShell, .shell, body { overflow-x: hidden !important; max-width: 100vw !important; }
+  img, svg, table { max-width: 100%; }
+}
