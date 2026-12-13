@@ -678,7 +678,7 @@ function StaffPage() {
   const [staffForm, setStaffForm] = useState<any>({ id: '', full_name: '', email: '', password: '', role: 'engineer', active: true, permissions: defaultPermsFor('engineer') });
   const loadStaffUsers = async () => {
     const resp: any = await apiGet('/api/staff-users');
-    const data = resp?.data || resp?.data?.data;
+    const data = (resp?.data && !Array.isArray(resp.data) && Array.isArray(resp.data.data)) ? resp.data.data : resp?.data;
     if (resp?.ok && Array.isArray(data)) { setStaffUsers(data); return true; }
     setStaffMsg(resp?.error || resp?.data?.error || 'Could not load staff accounts.');
     return false;
@@ -1385,7 +1385,7 @@ function StaffPage() {
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Prospect enquiries only — from / (guest &amp; signed-up) and external channels (Outlook, Facebook, WhatsApp, TikTok, SMS, Website). Contract-client faults never appear here.</p>
           {liveTable(['Time', 'Work Order', 'Client', 'Request', 'Account', 'Status', ''],
             prospectEnquiries.filter((r: any) => enqFilter === 'all' ? true : enqFilter === 'signed' ? isSignedUp(r) : !isSignedUp(r)).map((r: any) => [fmtTime(r), r.wo_number || '—', rowName(r), <ClampedText key="req" text={String(r.request || r.subject || r.message || '—')} />, accountBadge(r), <span key="s" className="statNote">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(r)}>Create Quotation</button><button type="button" disabled={deletingId === String(r.id || '')} aria-label={'Delete enquiry ' + (r.wo_number || rowName(r))} onClick={() => deleteEnquiry(r)} style={{ background: 'rgba(239,68,68,0.14)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.45)', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: deletingId === String(r.id || '') ? 0.6 : 1 }}>{deletingId === String(r.id || '') ? 'Deleting...' : 'Delete'}</button>{pdfBtn('View PDF', { title: 'Prospect Enquiry', docType: 'Enquiry PDF', refNo: r.wo_number || String(r.id || '—'), client: rowName(r), clientLabel: 'Client / Prospect', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: rowStatus(r), created: fmtTime(r), section: 'Enquiries', problem: String(r.request || r.subject || r.message || 'Prospect enquiry') })}</span>]),
-            'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
+            enqFilter === 'signed' ? 'No signed-up prospect enquiries yet — prospects who create an account on / will appear here.' : enqFilter === 'guest' ? 'No guest prospect enquiries yet — guest submissions from / and external channels appear here automatically.' : 'No prospect enquiries yet — submissions from / and external channels appear here automatically.')}
         </div>
       );
       break;
