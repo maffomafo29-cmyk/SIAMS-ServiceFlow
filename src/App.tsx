@@ -1732,16 +1732,16 @@ function StaffPage() {
         {notifCenterOpen && (
           <div className="notifCenter" role="dialog" aria-label="Notifications Center">
             <div className="notifCenterInner">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'nowrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                   <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', background: '#ffffff' }} />
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: 20, color: '#ffffff' }}>Notifications Center</h2>
-                    <p style={{ margin: '4px 0 0', color: '#dbeafe', fontSize: 13 }}>{unreadCount} unread · click a notification to inspect it</p>
+                  <div style={{ minWidth: 0 }}>
+                    <h2 style={{ margin: 0, fontSize: 20, color: '#ffffff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>Notifications Center</h2>
+                    <p style={{ margin: '4px 0 0', color: '#dbeafe', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{unreadCount} unread · click a notification to inspect it</p>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="glassBtn glassBtnOutline" onClick={markAllRead} style={{ fontSize: 13, padding: '8px 14px', cursor: 'pointer' }}>Mark all read</button>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 'none' }}>
+                  <button type="button" className="glassBtn glassBtnOutline" onClick={markAllRead} style={{ fontSize: 13, padding: '8px 14px', cursor: 'pointer', whiteSpace: 'nowrap' }}>Mark all read</button>
                   <button type="button" className="notifCloseBtn glassBtn glassBtnOutline" aria-label="Close notifications center" onClick={() => setNotifCenterOpen(false)} style={{ fontSize: 13, padding: '8px 12px' }}><X size={16} /></button>
                 </div>
               </div>
@@ -1799,8 +1799,10 @@ function StaffPage() {
             background: 'rgba(8, 29, 50, 0.30)'
           }} onMouseDown={() => setModal(false)}>
             <div className="glass staffModalCard" style={{ padding: 32, borderRadius: 22, maxWidth: 450, width: '90%', background: 'linear-gradient(145deg, rgba(255,255,255,0.12) 0%, rgba(8,14,26,0.72) 100%)', backdropFilter: 'blur(26px) saturate(185%)', WebkitBackdropFilter: 'blur(26px) saturate(185%)', border: '1px solid rgba(255,255,255,0.24)', color: '#ffffff' }} onMouseDown={e => e.stopPropagation()}>
-              <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ float: 'right', fontSize: '13px', padding: '6px 12px' }}><X size={16} /></button>
-              <h2 style={{ margin: '0 0 8px', color: '#ffffff' }}>Add a new customer job</h2>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+                <h2 style={{ margin: 0, fontSize: 20, color: '#ffffff' }}>Add a new customer job</h2>
+                <button onClick={() => setModal(false)} className="glassBtn glassBtnOutline" style={{ fontSize: '13px', padding: '6px 12px', minWidth: 36, minHeight: 36 }}><X size={16} /></button>
+              </div>
               <p style={{ color: '#dbeafe', margin: '0 0 20px' }}>Quick entry — production records feed the live Neon-backed workflows.</p>
               {newRecMsg && <div role="alert" className={'wfBanner ' + (newRecMsg.startsWith('✓') ? 'wfBannerOk' : 'wfBannerErr')} style={{ marginBottom: 14 }}>{newRecMsg}</div>}
               <div className="formGroup" style={{ marginBottom: 14 }}>

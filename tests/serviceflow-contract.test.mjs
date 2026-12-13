@@ -351,6 +351,29 @@ describe('catalog form + Create Quotation spacing (13 Dec Mafo screenshots)', ()
     assert.ok(src.includes('quoteCreateBtn'), 'create button must carry quoteCreateBtn class');
     assert.ok(css.includes('.quoteCreateBtn { width: 100%; min-height: 48px; }'), 'mobile create button must be full-width >=48px');
   });
+  it('Dashboard toast keeps title/message and X close on the same line (never stacked)', () => {
+    const src = appSrc(); const css = cssSrc();
+    assert.ok(src.includes('className="sfToastMsg"'), 'toast must render sfToastMsg');
+    assert.ok(src.includes('className="sfToastClose"'), 'toast must render sfToastClose close button');
+    assert.ok(css.includes('flex-wrap: nowrap'), 'toast must use flex-wrap nowrap (only rule in the app with nowrap)');
+    assert.ok(css.includes('.sfToastMsg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }'), 'toast message must truncate with ellipsis so X stays on same line');
+    assert.ok(css.includes('.sfToastClose { min-width: 36px; min-height: 36px;'), 'toast close button must be >=36px tap target');
+  });
+
+  it('notifications center header keeps title + X close on the same line', () => {
+    const src = appSrc();
+    assert.ok(src.includes("flexWrap: 'nowrap'"), 'notifications center header must use nowrap (only rule in the app with nowrap)');
+    assert.ok(src.includes('whiteSpace: \'nowrap\''), 'notifications center title/subtitle must not wrap');
+    assert.ok(src.includes('className="notifCloseBtn glassBtn glassBtnOutline"'), 'notifications center must carry a close button');
+  });
+
+  it('staff modal card keeps title + X close on the same line', () => {
+    const src = appSrc();
+    assert.ok(!src.includes("float: 'right'"), 'staff modal close button must not be floated away from title');
+    assert.ok(src.includes("justifyContent: 'space-between'"), 'staff modal header must place title and X on one row');
+    assert.ok(src.includes('<X size={16} /></button>'), 'staff modal must render an X close button');
+  });
+
 });
 
 console.log('All contract tests completed.');

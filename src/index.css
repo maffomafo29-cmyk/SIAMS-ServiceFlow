@@ -1286,10 +1286,12 @@ input, select, textarea { font-size: 16px !important; }
 @media (max-width: 640px) { .staffShell .wfModal { margin: 8px auto; padding: 16px; } .staffShell .wfOverlay { padding: 8px; } }
 
 /* Toasts, validation banners, missing-field highlight, status badge (dark Liquid Glass) */
-.staffShell .sfToast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: min(680px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px; color: #ffffff; font: 600 14px 'IBM Plex Sans', Arial, sans-serif; background: linear-gradient(145deg, rgba(255,255,255,0.10) 0%, rgba(6,11,22,0.92) 100%); backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%); border: 1px solid rgba(36,165,160,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.20), 0 18px 44px rgba(0,0,0,0.5); }
+.staffShell .sfToast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 200; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; max-width: min(680px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 16px; color: #ffffff; font: 600 14px 'IBM Plex Sans', Arial, sans-serif; background: linear-gradient(145deg, rgba(255,255,255,0.10) 0%, rgba(6,11,22,0.92) 100%); backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%); border: 1px solid rgba(36,165,160,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.20), 0 18px 44px rgba(0,0,0,0.5); }
 .staffShell .sfToastError { border-color: rgba(248,113,113,0.75); }
 .staffShell .sfToastError .sfToastMsg { color: #fecaca; }
 .staffShell .sfToastOk .sfToastMsg { color: #ccfbf1; }
+.staffShell .sfToastMsg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
+.staffShell .sfToastPdf { white-space: nowrap; }
 .staffShell .sfToastPdf { min-height: 44px; padding: 8px 16px; border-radius: 12px; border: none; cursor: pointer; background: linear-gradient(135deg,#2d6daa,#24a5a0); color: #fff; font: 700 13px 'IBM Plex Sans', Arial, sans-serif; white-space: nowrap; }
 .staffShell .sfToastClose { min-width: 36px; min-height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; }
 .staffShell .wfBanner { margin-top: 12px; padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; }
