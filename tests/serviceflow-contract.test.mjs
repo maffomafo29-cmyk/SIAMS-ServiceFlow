@@ -318,7 +318,11 @@ describe('iOS notifications redesign + signed-up persistence + mobile fit (0270f
     const css = cssSrc(); const app = appSrc();
     assert.ok(css.includes('.staffFormGrid'), 'settings form grid class must be responsive');
     assert.ok(app.includes('staffFormGrid'), 'settings form must use responsive grid class');
-    assert.ok(css.includes('.tableScroll .dataTable { min-width: 0'), 'mobile tables must not force 600px clipping');
+    assert.ok(appSrc().includes('respCards'), 'staff tables must use mobile record-card layout');
+    assert.ok(appSrc().includes('data-label='), 'mobile card cells must carry column labels');
+    assert.ok(css.includes('.dataTable.respCards td:not([data-label=""])::before'), 'mobile cards must label each field');
+    assert.ok(!css.includes('overflow-wrap: anywhere; }\n}'), 'crushed anywhere-wrap mobile table rule must be gone');
+    assert.ok(css.includes('.dataTable.respCards td button'), 'mobile card buttons must wrap at >=44px');
   });
 });
 

@@ -1604,7 +1604,62 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
 @media (max-width: 640px) {
   .staffShell .notifPanel { left: 12px; right: 12px; top: 72px; width: auto; max-height: 74dvh; border-radius: 24px; }
   .staffShell .staffFormGrid { grid-template-columns: 1fr !important; }
-  .staffShell .tableScroll .dataTable { min-width: 0; width: 100%; }
-  .staffShell .wfTable { min-width: 0; }
-  .staffShell .dataTable th, .staffShell .dataTable td { padding: 8px 6px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  /* === MOBILE RECORD CARDS (Rule 10/12): staff tables render as stacked,
+     labelled cards — never squeezed columns, never per-character breaks,
+     never clipped columns. Desktop & tablet keep the real <table>. === */
+  .staffShell .respTableScroll { overflow-x: hidden; overflow-y: visible; }
+  .staffShell .dataTable.respCards, .staffShell .dataTable.respCards thead,
+  .staffShell .dataTable.respCards tbody, .staffShell .dataTable.respCards tr,
+  .staffShell .dataTable.respCards td { display: block; width: auto; min-width: 0; }
+  .staffShell .dataTable.respCards { width: 100%; }
+  .staffShell .dataTable.respCards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .staffShell .dataTable.respCards tbody { display: flex; flex-direction: column; gap: 12px; }
+  .staffShell .dataTable.respCards tr {
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 16px;
+    background: rgba(255,255,255,0.05); padding: 10px 14px 6px;
+  }
+  .staffShell .dataTable.respCards tr.respEmptyRow { background: transparent; border: none; padding: 0; }
+  .staffShell .dataTable.respCards td {
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 7px 0; font-size: 14px; line-height: 1.45; color: #fff;
+    white-space: normal; overflow-wrap: break-word; hyphens: auto;
+  }
+  .staffShell .dataTable.respCards td:last-child { border-bottom: none; }
+  .staffShell .dataTable.respCards td:first-child { font-weight: 650; }
+  .staffShell .dataTable.respCards td:not([data-label=""])::before {
+    content: attr(data-label);
+    display: block; margin-bottom: 2px;
+    font: 700 10px 'IBM Plex Sans', Arial, sans-serif;
+    letter-spacing: 0.08em; text-transform: uppercase; color: #7dd3fc;
+  }
+  /* status pills & badges wrap readably inside cards — never vertical text */
+  .staffShell .dataTable.respCards td .statNote,
+  .staffShell .dataTable.respCards td span {
+    white-space: normal !important; overflow-wrap: break-word; max-width: 100%;
+  }
+  .staffShell .dataTable.respCards td .statNote { display: inline-block; }
+  /* action buttons: comfortable full-tap targets, wrap instead of nowrap crush */
+  .staffShell .dataTable.respCards td button {
+    white-space: normal !important; min-height: 44px; overflow-wrap: break-word;
+  }
+  .staffShell .dataTable.respCards td > span { display: flex; flex-wrap: wrap; gap: 8px; }
+  .staffShell .dataTable.respCards td > span > button { flex: 1 1 140px; }
+  .staffShell .clampWrap { display: block; min-width: 0; }
+  /* editor tables (Quotation/Invoice builders): inputs stack full-width */
+  .staffShell .wfTable, .staffShell .wfTable thead, .staffShell .wfTable tbody,
+  .staffShell .wfTable tr, .staffShell .wfTable td { display: block; width: auto; min-width: 0; }
+  .staffShell .wfTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .staffShell .wfTable tbody { display: flex; flex-direction: column; gap: 12px; }
+  .staffShell .wfTable tr { border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; background: rgba(255,255,255,0.05); padding: 10px 14px; }
+  .staffShell .wfTable td { border-bottom: none; padding: 6px 0; white-space: normal; overflow-wrap: break-word; }
+  .staffShell .wfTable td:nth-child(1)::before { content: 'Description'; }
+  .staffShell .wfTable td:nth-child(2)::before { content: 'Quantity'; }
+  .staffShell .wfTable td:nth-child(3)::before { content: 'Unit Price (K)'; }
+  .staffShell .wfTable td:nth-child(4)::before { content: 'Line Total'; }
+  .staffShell .wfTable td::before {
+    display: block; margin-bottom: 2px;
+    font: 700 10px 'IBM Plex Sans', Arial, sans-serif;
+    letter-spacing: 0.08em; text-transform: uppercase; color: #7dd3fc;
+  }
+  .staffShell .wfTable .wfInput { width: 100%; }
 }

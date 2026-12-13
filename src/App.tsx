@@ -1286,8 +1286,8 @@ function StaffPage() {
   const [enqFilter, setEnqFilter] = useState<'all' | 'signed' | 'guest'>('all');
   const isSignedUp = (r: any) => r?.guest_type === 'registered';
   const accountBadge = (r: any) => isSignedUp(r)
-    ? <span key="badge" style={{ display: 'inline-block', background: 'rgba(30,161,85,0.18)', color: '#86efac', border: '1px solid rgba(30,161,85,0.55)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>✓ Signed-Up Account</span>
-    : <span key="badge" style={{ display: 'inline-block', background: 'rgba(148,163,184,0.14)', color: '#cbd5e1', border: '1px solid rgba(148,163,184,0.45)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>Guest</span>;
+    ? <span key="badge" style={{ display: 'inline-block', background: 'rgba(30,161,85,0.18)', color: '#86efac', border: '1px solid rgba(30,161,85,0.55)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>✓ Signed-Up Account</span>
+    : <span key="badge" style={{ display: 'inline-block', background: 'rgba(148,163,184,0.14)', color: '#cbd5e1', border: '1px solid rgba(148,163,184,0.45)', borderRadius: 999, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>Guest</span>;
   const myPerms: any = (user as any)?.permissions || {};
   const canPerm = (k: string) => (user as any)?.role === 'admin' || myPerms?.[k] === true;
   const deleteEnquiry = async (r: any) => {
@@ -1323,13 +1323,13 @@ function StaffPage() {
   };
 
   const liveTable = (heads: string[], rows: any[][], emptyMsg: string) => (
-    <div className="tableScroll">
-    <table className="dataTable">
+    <div className="tableScroll respTableScroll">
+    <table className="dataTable respCards">
       <thead><tr>{heads.map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>
         {rows.length === 0
-          ? <tr><td colSpan={heads.length} style={{ color: '#dbeafe' }}>{liveLoading ? 'Loading live records…' : emptyMsg}</td></tr>
-          : rows.map((r, i) => <tr key={i}>{r.map((c: any, j: number) => <td key={j}>{c}</td>)}</tr>)}
+          ? <tr className="respEmptyRow"><td colSpan={heads.length} style={{ color: '#dbeafe' }}>{liveLoading ? 'Loading live records…' : emptyMsg}</td></tr>
+          : rows.map((r, i) => <tr key={i}>{r.map((c: any, j: number) => <td key={j} data-label={heads[j] || ''}>{c}</td>)}</tr>)}
       </tbody>
     </table>
     </div>
