@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { WhatsAppIcon } from './components/WhatsAppIcon';
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle, Snowflake, ThermometerSun, ShieldCheck } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
 import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
@@ -1890,7 +1891,7 @@ function StaffPage() {
             <div className="wfActions">
               <button type="button" className="primaryBtn" disabled={invBusy} onClick={() => saveInvoice()} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: invBusy ? 0.6 : 1 }}>{invBusy ? 'Saving Invoice...' : 'Save Invoice'}</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => invoicePdf(invoiceEditor, invItems)}>View PDF</button>
-              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceWhatsApp(invoiceEditor, invItems)}>Send via WhatsApp</button>
+              <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }} onClick={() => sendInvoiceWhatsApp(invoiceEditor, invItems)}><WhatsAppIcon size={16} style={{ color: '#25D366' }} /> Send via WhatsApp</button>
               <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => sendInvoiceEmail(invoiceEditor, invItems)}>Send via Email</button>
             </div>
           </div>
