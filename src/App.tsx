@@ -1562,7 +1562,7 @@ function StaffPage() {
             staffUsers.map((u: any) => [
               u.full_name || '—', u.email, roleLabel(u.role),
               u.active === false ? <span key="st" style={{ color: '#fca5a5', fontWeight: 700 }}>Deactivated</span> : <span key="st" style={{ color: '#86efac', fontWeight: 700 }}>Active</span>,
-              <span key="pm" style={{ fontSize: 12, color: '#dbeafe' }}>{PERM_DEFS.filter(pd => u.permissions?.[pd.key]).map(pd => pd.label).join(' · ') || '—'}</span>,
+              <span key="pm" style={{ fontSize: 12, color: '#dbeafe' }}>{u.role === 'admin' ? 'All permissions (Admin)' : (PERM_DEFS.filter(pd => u.permissions?.[pd.key]).map(pd => pd.label).join(' · ') || '—')}</span>,
               <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 12px', cursor: 'pointer' }} onClick={() => editStaffUser(u)}>Edit</button>
                 <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 12px', cursor: 'pointer' }} onClick={() => toggleStaffActive(u)}>{u.active === false ? 'Reactivate' : 'Deactivate'}</button>
