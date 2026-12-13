@@ -1282,7 +1282,7 @@ input, select, textarea { font-size: 16px !important; }
 .staffShell .wfActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .staffShell .wfPill { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); color: #dbeafe; font: 600 12px 'IBM Plex Sans', Arial, sans-serif; cursor: pointer; white-space: nowrap; }
 .staffShell .wfPill.active { background: linear-gradient(135deg,#2d6daa,#24a5a0); color: #fff; border-color: transparent; }
-.staffShell form .wfInput { width: auto; min-width: 140px; }
+.staffShell form .wfInput { width: 100%; min-width: 0; }
 @media (max-width: 640px) { .staffShell .wfModal { margin: 8px auto; padding: 16px; } .staffShell .wfOverlay { padding: 8px; } }
 
 /* Toasts, validation banners, missing-field highlight, status badge (dark Liquid Glass) */
@@ -1662,4 +1662,20 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
     letter-spacing: 0.08em; text-transform: uppercase; color: #7dd3fc;
   }
   .staffShell .wfTable .wfInput { width: 100%; }
+}
+
+/* === Catalog add/edit form + Quotations create button (13 Dec fixes) ===
+   Rule: forms always stack label-above-full-width-input in a grid; action
+   buttons sit in their own row with guaranteed spacing — never inline
+   label-beside-input, never flush against the panel/table below. */
+.staffShell .catalogForm { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 16px; }
+.staffShell .catalogForm label { display: block; min-width: 0; font-size: 13px; color: #dbeafe; }
+.staffShell .catalogForm .wfInput { width: 100%; min-width: 0; }
+.staffShell .catalogActions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+@media (min-width: 720px) { .staffShell .catalogForm { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) {
+  .staffShell .quoteHead { flex-direction: column; align-items: stretch !important; }
+  .staffShell .quoteHeadText { min-width: 0; }
+  .staffShell .quoteCreateBtn { width: 100%; min-height: 48px; }
+  .staffShell .catalogActions > button { flex: 1 1 140px; }
 }

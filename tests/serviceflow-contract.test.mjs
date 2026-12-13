@@ -326,4 +326,31 @@ describe('iOS notifications redesign + signed-up persistence + mobile fit (0270f
   });
 });
 
+describe('catalog form + Create Quotation spacing (13 Dec Mafo screenshots)', () => {
+  const appSrc = () => readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const cssSrc = () => readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+
+  it('catalog form stacks label-above-input in a grid, never inline flex row', () => {
+    const src = appSrc(); const css = cssSrc();
+    assert.ok(src.includes('className="catalogForm"'), 'catalog form must use catalogForm grid class');
+    assert.ok(!src.includes("saveCatalogItem} style={{ display: 'flex', flexWrap: 'wrap'"), 'inline flexWrap catalog form must be gone');
+    assert.ok(css.includes('.catalogForm { display: grid'), 'catalog form must be a grid');
+    assert.ok(css.includes('.catalogForm label { display: block'), 'catalog labels must stack above inputs');
+    assert.ok(css.includes('.catalogActions'), 'catalog buttons must sit in their own actions row');
+  });
+
+  it('form .wfInput is full-width (no ragged auto/min-140px widths)', () => {
+    const css = cssSrc();
+    assert.ok(!css.includes('form .wfInput { width: auto; min-width: 140px'), 'ragged auto-width form rule must be gone');
+    assert.ok(css.includes('form .wfInput { width: 100%; min-width: 0; }'), 'form inputs must be full width');
+  });
+
+  it('Create Quotation button has guaranteed spacing + full-width mobile row', () => {
+    const src = appSrc(); const css = cssSrc();
+    assert.ok(src.includes('className="quoteHead"'), 'quotations header must use quoteHead');
+    assert.ok(src.includes('quoteCreateBtn'), 'create button must carry quoteCreateBtn class');
+    assert.ok(css.includes('.quoteCreateBtn { width: 100%; min-height: 48px; }'), 'mobile create button must be full-width >=48px');
+  });
+});
+
 console.log('All contract tests completed.');

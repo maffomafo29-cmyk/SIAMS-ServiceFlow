@@ -1417,12 +1417,12 @@ function StaffPage() {
     case 'Quotations':
       tabContent = (
         <div className="glass glassCardCompact">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-            <div>
+          <div className="quoteHead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
+            <div className="quoteHeadText">
               <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Quotations</h2>
               <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Catalog auto-priced quotations saved to Neon — view/export the branded PDF or convert straight to an invoice.</p>
             </div>
-            <button type="button" className="primaryBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(null)}>+ Create Quotation</button>
+            <button type="button" className="primaryBtn quoteCreateBtn" style={{ background: 'linear-gradient(135deg,#1ea155,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', minHeight: 48, cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => openQuoteBuilder(null)}>+ Create Quotation</button>
           </div>
           {liveTable(['Quote #', 'Date', 'Client', 'Job / Scope', 'Total (K)', 'Status', 'Actions'],
             byNewest(live.quotes || []).map((r: any) => [r.quote_number || '—', fmtTime(r), rowName(r), <ClampedText key="job" text={String(r.job || r.description || r.request || '—')} />, fmtK(r.total ?? r.value ?? 0), <span key="s" className="wfBadge">{rowStatus(r)}</span>, <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => exportQuotePdf(r, quoteItemsOf(r))}>View PDF</button><button type="button" className="primaryBtn" disabled={convertBusyId === String(r.id)} style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 10, padding: '6px 12px', font: '600 12px IBM Plex Sans, Arial, sans-serif', cursor: 'pointer', whiteSpace: 'nowrap', opacity: convertBusyId === String(r.id) ? 0.6 : 1 }} onClick={() => convertQuoteToInvoice(r)}>{convertBusyId === String(r.id) ? 'Converting...' : 'Convert to Invoice'}</button></span>]),
@@ -1447,14 +1447,16 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Services &amp; Products — Price Catalog</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing. Add, edit or delete services and parts — prices pull live into quotations and invoices.</p>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Services & Products Price List', docType: 'Price Catalog PDF', refNo: 'CATALOG-' + (live.catalog||[]).length, client: 'SIAMS RB Price Catalog (' + (live.catalog||[]).length + ' items)', status: 'Current', created: new Date().toLocaleString('en-GB'), section: 'Services & Products', problem: (live.catalog||[]).map((r: any) => (r.category||'Item') + ' — ' + (r.name||'—') + ' — ' + fmtK(r.unit_price) + ' / ' + (r.unit||'each')).join('\n') || 'No catalog items yet.' })}</div>
-          <form onSubmit={saveCatalogItem} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 16 }}>
+          <form onSubmit={saveCatalogItem} className="catalogForm">
             <label>Category<select className="wfInput" value={catalogDraft.category} onChange={(e) => setCatalogDraft({ ...catalogDraft, category: e.target.value })}><option>Service</option><option>Product</option></select></label>
-            <label style={{ flex: '1 1 220px' }}>Name<input className={'wfInput' + (catMissing.name ? ' wfInputBad' : '')} value={catalogDraft.name} onChange={(e) => { setCatalogDraft({ ...catalogDraft, name: e.target.value }); if (catMissing.name) setCatMissing({ ...catMissing, name: false }); }} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
+            <label>Name<input className={'wfInput' + (catMissing.name ? ' wfInputBad' : '')} value={catalogDraft.name} onChange={(e) => { setCatalogDraft({ ...catalogDraft, name: e.target.value }); if (catMissing.name) setCatMissing({ ...catMissing, name: false }); }} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
             <label>Code<input className="wfInput" value={catalogDraft.code} onChange={(e) => setCatalogDraft({ ...catalogDraft, code: e.target.value })} placeholder="SVC-…" /></label>
             <label>Unit<input className="wfInput" value={catalogDraft.unit} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit: e.target.value })} placeholder="each / kg / meter" /></label>
             <label>Price (K)<input className={'wfInput' + (catMissing.unit_price ? ' wfInputBad' : '')} type="number" min="0" step="0.01" value={catalogDraft.unit_price} onChange={(e) => { setCatalogDraft({ ...catalogDraft, unit_price: e.target.value }); if (catMissing.unit_price) setCatMissing({ ...catMissing, unit_price: false }); }} /></label>
-            <button type="submit" disabled={catBusy} className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', cursor: 'pointer', opacity: catBusy ? 0.6 : 1 }}>{catBusy ? 'Saving Item...' : (editingCatalogId ? 'Save Item' : 'Add Item')}</button>
-            {editingCatalogId && <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer' }} onClick={() => { setEditingCatalogId(null); setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' }); }}>Cancel edit</button>}
+            <div className="catalogActions">
+              <button type="submit" disabled={catBusy} className="primaryBtn" style={{ background: 'linear-gradient(135deg,#2d6daa,#24a5a0)', color: '#fff', border: 'none', borderRadius: 12, padding: '10px 18px', minHeight: 48, cursor: 'pointer', opacity: catBusy ? 0.6 : 1 }}>{catBusy ? 'Saving Item...' : (editingCatalogId ? 'Save Item' : 'Add Item')}</button>
+              {editingCatalogId && <button type="button" className="glassBtn glassBtnOutline" style={{ cursor: 'pointer', minHeight: 48 }} onClick={() => { setEditingCatalogId(null); setCatalogDraft({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' }); }}>Cancel edit</button>}
+            </div>
           </form>
           {catMsg && <div role="alert" className="wfBanner wfBannerErr" style={{ marginBottom: 14 }}>{catMsg}</div>}
           {liveTable(['Category', 'Item', 'Code', 'Unit', 'Price (K)', ''],
