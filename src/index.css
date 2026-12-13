@@ -1549,3 +1549,62 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
     overflow: visible;
   }
 }
+
+/* ===== iOS Liquid Glass Notifications popover (redesign) ===== */
+.staffShell .notifPanel {
+  display: flex; flex-direction: column;
+  top: 76px; right: 16px; width: min(384px, calc(100vw - 32px));
+  max-height: calc(100dvh - 96px); overflow: hidden;
+  border-radius: 24px; padding: 0;
+}
+.staffShell .notifHeadIos {
+  height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 0 12px; border-bottom: 1px solid rgba(255,255,255,0.10);
+}
+.staffShell .notifHeadLeft { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.staffShell .notifHeadLeft h2 { margin: 0; font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; }
+.staffShell .notifUnreadCount {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #f43f5e; color: #fff; font-size: 11px; font-weight: 800; line-height: 1;
+  box-shadow: 0 2px 8px rgba(244,63,94,0.55);
+}
+.staffShell .notifHeadRight { display: flex; align-items: center; gap: 6px; flex: none; }
+.staffShell .notifIconBtnIos {
+  min-height: 36px; min-width: 36px; padding: 0 9px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.20);
+  color: #fff; font: 600 12px 'IBM Plex Sans', Arial, sans-serif; cursor: pointer;
+}
+.staffShell .notifIconBtnIos:hover { background: rgba(255,255,255,0.18); }
+.staffShell .notifPushMsg { flex: none; padding: 8px 14px 0; font-size: 12px; }
+.staffShell .notifListIos { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
+.staffShell .notifListIos::-webkit-scrollbar { display: none; width: 0; }
+.staffShell .notifCardIos {
+  width: 100%; min-height: 56px; text-align: left; font: inherit; cursor: pointer;
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border-radius: 18px;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.10); color: #fff;
+}
+.staffShell .notifCardIos:hover, .staffShell .notifCardIos:focus-visible { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.22); outline: none; }
+.staffShell .notifDotIos { width: 9px; height: 9px; border-radius: 50%; flex: none; margin-top: 6px; background: #2dd4bf; }
+.staffShell .notifDotIos.dotAmber { background: #fbbf24; }
+.staffShell .notifDotIos.dotOrange { background: #fb923c; }
+.staffShell .notifDotIos.dotBlue { background: #60a5fa; }
+.staffShell .notifDotIos.dotTeal { background: #2dd4bf; }
+.staffShell .notifCardText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.staffShell .notifCardLine1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.staffShell .notifCardTitle { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.staffShell .notifCardTime { flex: none; font-size: 11px; color: rgba(219,234,254,0.75); }
+.staffShell .notifCardPreview { display: block; font-size: 12px; color: #dbeafe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.staffShell .notifEmptyIos { display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; color: #dbeafe; font-size: 13px; }
+.staffShell .notifEmptyIos b { color: #fff; font-size: 14px; }
+.staffShell .notifFooterIos { flex: none; display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid rgba(255,255,255,0.10); }
+.staffShell .notifFootBtnIos { flex: 1; min-height: 44px; font-size: 13px; margin: 0; }
+@media (max-width: 640px) {
+  .staffShell .notifPanel { left: 12px; right: 12px; top: 72px; width: auto; max-height: 74dvh; border-radius: 24px; }
+  .staffShell .staffFormGrid { grid-template-columns: 1fr !important; }
+  .staffShell .tableScroll .dataTable { min-width: 0; width: 100%; }
+  .staffShell .wfTable { min-width: 0; }
+  .staffShell .dataTable th, .staffShell .dataTable td { padding: 8px 6px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+}

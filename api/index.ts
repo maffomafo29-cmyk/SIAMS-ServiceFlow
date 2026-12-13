@@ -379,6 +379,7 @@ async function runMigrations() {
     )
   `);
   await neonSql(`ALTER TABLE sf_guest_enquiries ADD COLUMN IF NOT EXISTS account_email TEXT`);
+  await neonSql(`UPDATE sf_guest_enquiries SET guest_type = 'registered' WHERE guest_type = 'guest' AND account_email IS NOT NULL AND lower(account_email) IN (SELECT lower(email) FROM sf_users)`);
   // ===== Phase 2: Catalog items (services & products) =====
   await neonSql(`
     CREATE TABLE IF NOT EXISTS sf_catalog_items (
@@ -1207,7 +1208,7 @@ if (req.method === 'POST' && subPath === '/logout') {
         const wonum = body.wo_number || body.woNumber || ('WO-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000));
         const responseBy = new Date(Date.now() + 5 * 60 * 1000).toISOString();
         const rows: any[] = await neonSql(
-          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',${body.wantAccount ? "'registered'" : "'guest'"},$7,$8) RETURNING *`,
+          `INSERT INTO sf_guest_enquiries (wo_number, customer_name, contact, site, request, source, status, guest_type, account_email, response_by) VALUES ($1,$2,$3,$4,$5,$6,'New',${(body.wantAccount || body.accountPassword || body.guest_type === 'registered' || body.guestType === 'registered') ? "'registered'" : "'guest'"},$7,$8) RETURNING *`,
           [wonum, customer_name, contact, site, request, source, (body.email || (String(contact).includes('@') ? contact : null)), responseBy]
         );
         const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : undefined;
@@ -1258,8 +1259,9 @@ if (req.method === 'POST' && subPath === '/logout') {
         const site = body.site || body.address || body.location || '';
         const request = body.request || body.description || body.message || '';
         const source = body.source || 'Front Door';
-        const guest_type = body.guest_type || body.guestType || (body.wantAccount ? 'registered' : 'guest');
         const account_email = body.email || body.account_email || (contact && String(contact).includes('@') ? contact : null);
+        let guest_type = (body.wantAccount || body.accountPassword || body.guest_type === 'registered' || body.guestType === 'registered') ? 'registered' : (body.guest_type || body.guestType || 'guest');
+        if (guest_type === 'guest' && account_email) { try { const exAcct: any = await neonSql(`SELECT id FROM sf_users WHERE lower(email) = $1`, [String(account_email).toLowerCase()]); if (exAcct && exAcct[0]) guest_type = 'registered'; } catch {} }
         if (!customer_name || !contact || !site || !request) {
           res.status(400).json({ error: 'Missing required fields' });
           return;

@@ -234,7 +234,7 @@ function PublicPage() {
     try {
       // Optional: create client account first if requested
       let accountCreated = false;
-      if (formData.createAccount && formData.email && formData.password) {
+      if ((createAccount || formData.createAccount) && formData.email && formData.password) {
         const signup = await fetch(API + '/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -680,7 +680,7 @@ function StaffPage() {
     const resp: any = await apiGet('/api/staff-users');
     const data = (resp?.data && !Array.isArray(resp.data) && Array.isArray(resp.data.data)) ? resp.data.data : resp?.data;
     if (resp?.ok && Array.isArray(data)) { setStaffUsers(data); return true; }
-    setStaffMsg(resp?.error || resp?.data?.error || 'Could not load staff accounts.');
+    setStaffMsg('Could not load staff accounts' + (resp?.status ? ' (HTTP ' + resp.status + ')' : '') + ': ' + (resp?.data?.error || resp?.error || 'staff load failed — please retry.'));
     return false;
   };
   useEffect(() => { if (tab === 'Settings' && loggedIn && (user as any)?.role === 'admin') loadStaffUsers(); }, [tab, loggedIn]);
@@ -1081,6 +1081,7 @@ function StaffPage() {
   const unreadNotifications = notifications.filter(n => !notifRead.includes(n.id));
   const unreadCount = unreadNotifications.length;
   const escHtml = (v: any) => String(v ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const relTime = (ts?: number) => { if (!ts) return ''; const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000)); if (sec < 60) return 'now'; const m = Math.floor(sec / 60); if (m < 60) return m + 'm'; const h = Math.floor(m / 60); if (h < 24) return h + 'h'; return Math.floor(h / 24) + 'd'; };
   const markAllRead = () => setNotifRead(notifications.map(n => n.id));
   const markOneRead = (id: string) => setNotifRead(prev => prev.includes(id) ? prev : [...prev, id]);
   const toggleOneRead = (id: string) => setNotifRead(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -1512,7 +1513,7 @@ function StaffPage() {
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Settings — Staff Accounts &amp; Permissions</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Admin only. Create staff logins, assign roles, toggle granular permissions, and activate/deactivate logins. Deactivating also signs that user out immediately.</p>
           <form onSubmit={saveStaffUser} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 18 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="staffFormGrid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label className="glassLabel textOnGlass">Name</label>
                 <input className="glassInput" value={staffForm.full_name} onChange={e => setStaffForm((f: any) => ({ ...f, full_name: e.target.value }))} placeholder="Staff full name" required />
@@ -1522,7 +1523,7 @@ function StaffPage() {
                 <input className="glassInput" type="email" value={staffForm.email} onChange={e => setStaffForm((f: any) => ({ ...f, email: e.target.value }))} placeholder="staff@siams.co.zm" required autoComplete="email" />
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div className="staffFormGrid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label className="glassLabel textOnGlass">Password{staffForm.id ? ' (leave blank to keep current)' : ''}</label>
                 <div style={{ position: 'relative', width: '100%' }}>
@@ -1539,7 +1540,7 @@ function StaffPage() {
             </div>
             <fieldset style={{ border: '1px solid rgba(255,255,255,0.18)', borderRadius: 12, padding: '12px 14px', margin: 0 }}>
               <legend style={{ color: '#ffffff', fontSize: 13, fontWeight: 700, padding: '0 6px' }}>Permissions</legend>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="staffFormGrid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 {PERM_DEFS.map(pd => (
                   <label key={pd.key} style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#dbeafe', fontSize: 13, minHeight: 44, cursor: 'pointer' }}>
                     <input type="checkbox" checked={staffForm.permissions?.[pd.key] === true} onChange={e => setStaffForm((f: any) => ({ ...f, permissions: { ...f.permissions, [pd.key]: e.target.checked } }))} style={{ width: 18, height: 18, accentColor: '#24a5a0', flexShrink: 0 }} />
@@ -1695,29 +1696,35 @@ function StaffPage() {
         {notifOpen && (<>
           <div className="notifBackdrop" aria-hidden="true" onClick={() => setNotifOpen(false)} />
           <div className="notifPanel" role="dialog" aria-label="Notifications">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 16, color: '#ffffff' }}>Notifications</h2>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', position: 'relative', zIndex: 60 }}>
-                <button type="button" className="glassBtn glassBtnOutline" onClick={markAllRead} style={{ fontSize: 12, padding: '6px 12px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>Mark all read</button>
-                <button type="button" className="notifCloseBtn glassBtn glassBtnOutline" aria-label="Close notifications" onClick={() => setNotifOpen(false)} style={{ fontSize: 12, padding: '6px 10px' }}><X size={14} /></button>
+            <div className="notifHeadIos">
+              <div className="notifHeadLeft">
+                <h2>Notifications</h2>
+                {unreadCount > 0 && <span className="notifUnreadCount" aria-label={unreadCount + ' unread'}>{unreadCount}</span>}
+              </div>
+              <div className="notifHeadRight">
+                <button type="button" className="notifIconBtnIos" disabled={pushBusy} onClick={enablePushAlerts} aria-label="Enable / Refresh Device Alerts" title="Enable / Refresh Device Alerts">{pushBusy ? '…' : '🔔'}<span>Device Alerts</span>{pushStatus === 'subscribed' ? ' ✓' : ''}</button>
+                {pushStatus === 'subscribed' && (<button type="button" className="notifIconBtnIos notifTestBtnIos" disabled={pushBusy} onClick={sendTestPush} aria-label="Send Test Alert" title="Send Test Alert">📲</button>)}
+                <button type="button" className="notifCloseBtn notifIconBtnIos" aria-label="Close notifications" onClick={() => setNotifOpen(false)}><X size={16} /></button>
               </div>
             </div>
-            <p style={{ color: '#dbeafe', fontSize: 12, margin: '0 0 14px' }}>{unreadCount} unread · prospect enquiries, SLA timers, contract faults open 5+ days, pending invoices</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
-              <button type="button" className="glassBtn glassBtnPrimary" disabled={pushBusy} onClick={enablePushAlerts} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>{pushBusy ? 'Working…' : '🔔 Enable / Refresh Device Alerts'}{pushStatus === 'subscribed' ? ' ✓' : ''}</button>
-              <button type="button" className="glassBtn glassBtnOutline" disabled={pushBusy} onClick={sendTestPush} style={{ fontSize: 12, padding: '10px 14px', cursor: 'pointer', width: '100%', opacity: pushBusy ? 0.6 : 1 }}>📲 Send Test Alert</button>
-              {pushMsg && <div role="status" style={{ color: pushStatus === 'subscribed' ? '#86efac' : '#fecaca', fontSize: 12 }}>{pushMsg}</div>}
-            </div>
+            {pushMsg && <div role="status" className="notifPushMsg" style={{ color: pushStatus === 'subscribed' ? '#86efac' : '#fecaca' }}>{pushMsg}</div>}
+            <div className="notifListIos">
             {notifications.length === 0 ? (
-              <div className="notifItem"><b style={{ color: '#ffffff', fontSize: 13 }}>All caught up</b><div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>No new prospect enquiries, SLA dues, aged contract faults, or pending invoices.</div></div>
+              <div className="notifEmptyIos"><b>All caught up</b><span>No new notifications right now.</span></div>
             ) : notifications.map(n => (
-              <button key={n.id} type="button" className="notifItem" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1, cursor: 'pointer' }} onClick={() => openNotification(n.id)} aria-label={'Open notification ' + n.title}>
-                <span style={{ display: 'block', fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', color: notifRead.includes(n.id) ? '#93c5fd' : '#fca5a5', fontWeight: 700 }}>{n.kind}{!notifRead.includes(n.id) ? ' · unread' : ' · read'}</span>
-                <span style={{ display: 'block', color: '#ffffff', fontWeight: 600, fontSize: 13, marginTop: 4 }}>{n.title}</span>
-                <span className="clamp2" style={{ display: 'block', color: '#dbeafe', fontSize: 12, marginTop: 2 }}>{n.detail}</span>
+              <button key={n.id} type="button" className="notifCardIos" style={{ opacity: notifRead.includes(n.id) ? 0.55 : 1 }} onClick={() => openNotification(n.id)} aria-label={'Open notification ' + n.title}>
+                <span className={'notifDotIos ' + (n.kind.includes('SLA') ? 'dotAmber' : n.kind.includes('Contract') ? 'dotOrange' : n.kind.includes('invoice') ? 'dotBlue' : 'dotTeal')} />
+                <span className="notifCardText">
+                  <span className="notifCardLine1"><span className="notifCardTitle">{n.title}</span><span className="notifCardTime">{relTime(n._ts)}</span></span>
+                  <span className="notifCardPreview">{n.detail || n.problem}</span>
+                </span>
               </button>
             ))}
-            <button type="button" className="glassBtn glassBtnPrimary" onClick={() => { setNotifCenterOpen(true); setNotifOpen(false); setSelectedNotifId(notifications[0]?.id || null); }} style={{ width: '100%', marginTop: 14, padding: '10px 16px', position: 'relative', zIndex: 60, cursor: 'pointer' }}>View Details</button>
+            </div>
+            <div className="notifFooterIos">
+              <button type="button" className="glassBtn glassBtnOutline notifFootBtnIos" onClick={markAllRead}>Mark all read</button>
+              <button type="button" className="glassBtn glassBtnPrimary notifFootBtnIos" onClick={() => { setNotifCenterOpen(true); setNotifOpen(false); setSelectedNotifId(notifications[0]?.id || null); }}>View All Details →</button>
+            </div>
           </div>
         </>)}
         {notifCenterOpen && (

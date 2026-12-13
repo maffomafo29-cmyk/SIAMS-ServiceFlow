@@ -271,4 +271,55 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
   });
 });
 
+describe('iOS notifications redesign + signed-up persistence + mobile fit (0270f0f QA fixes)', () => {
+  const appSrc = () => readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const apiSrc = () => readFileSync(path.join(ROOT, 'api/index.ts'), 'utf8');
+  const cssSrc = () => readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+
+  it('notifications panel is single-row 48px iOS header with Device Alerts + test + close', () => {
+    const src = appSrc(); const css = cssSrc();
+    assert.ok(src.includes('notifHeadIos'), 'iOS header row class must exist');
+    assert.ok(src.includes('Device Alerts'), 'compact Device Alerts button must exist');
+    assert.ok(src.includes('notifTestBtnIos'), 'test icon button must exist when active');
+    assert.ok(css.includes('.notifHeadIos'), 'header CSS must exist');
+    assert.ok(css.includes('height: 48px'), 'header must be 48px');
+    assert.ok(css.includes('max-height: 74dvh'), 'mobile panel max-height 74dvh');
+    assert.ok(css.includes('border-radius: 24px'), 'panel radius 24px');
+    assert.ok(css.includes('top: 72px'), 'mobile panel top 72px');
+  });
+
+  it('notification cards are clean 2-line iOS cards with zero pill clutter', () => {
+    const src = appSrc(); const css = cssSrc();
+    assert.ok(src.includes('notifCardIos'), 'iOS card class must exist');
+    assert.ok(src.includes('notifCardPreview'), 'ellipsis preview must exist');
+    assert.ok(src.includes('notifDotIos'), 'status dot must exist');
+    assert.ok(src.includes('relTime'), 'relative time must exist');
+    assert.ok(css.includes('text-overflow: ellipsis'), 'preview must ellipsize');
+    assert.ok(css.includes('white-space: nowrap'), 'preview single line');
+    const panelStart = src.indexOf('notifPanel');
+    const panelBlock = src.slice(panelStart, src.indexOf('notifCenterOpen', panelStart));
+    assert.ok(!panelBlock.includes('Show more'), 'no Show more pills inside popover');
+  });
+
+  it('footer has Mark all read + View All Details side by side', () => {
+    const src = appSrc();
+    assert.ok(src.includes('notifFooterIos'), 'footer class must exist');
+    assert.ok(src.includes('View All Details'), 'View All Details button must exist');
+  });
+
+  it('signed-up prospect classification persists server-side (QA FAIL 1 fix)', () => {
+    const api = apiSrc(); const app = appSrc();
+    assert.ok(app.includes('(createAccount || formData.createAccount)'), 'signup gate must read checkbox state');
+    assert.ok(api.includes("body.wantAccount || body.accountPassword"), 'server must force registered for account creation');
+    assert.ok(api.includes("guest_type = 'registered'"), 'backfill for misclassified rows must exist');
+  });
+
+  it('mobile staff tables and settings forms fit 390px (QA FAIL 2 fix)', () => {
+    const css = cssSrc(); const app = appSrc();
+    assert.ok(css.includes('.staffFormGrid'), 'settings form grid class must be responsive');
+    assert.ok(app.includes('staffFormGrid'), 'settings form must use responsive grid class');
+    assert.ok(css.includes('.tableScroll .dataTable { min-width: 0'), 'mobile tables must not force 600px clipping');
+  });
+});
+
 console.log('All contract tests completed.');
