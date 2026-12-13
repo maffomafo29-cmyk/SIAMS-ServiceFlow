@@ -1,4 +1,4 @@
-/* SIAMS RB Service Worker — Web Push notifications for /staff v3 — SIAMS logo icon + transparent logo badge */
+/* SIAMS RB Service Worker — Web Push notifications for /staff v4 — SIAMS logo icon + transparent logo badge */
 self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
