@@ -305,8 +305,8 @@ async function pollInboxOnce() {
         if (!msg) continue;
         const mail = parseRawEmail(msg.source);
         const effective = (mail.senderEmail || mail.fromEmail || '').toLowerCase();
-        const isSystemSender = isSystemSender(mail.senderEmail || mail.fromEmail || '', mail.replyToEmail || '');
-        if (!effective || FORWARDING_ADDRESSES.has(effective) || isSystemSender) {
+        const isSystem = isSystemSender(mail.senderEmail || mail.fromEmail || '', mail.replyToEmail || '');
+        if (!effective || FORWARDING_ADDRESSES.has(effective) || isSystem) {
           await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
           continue; // our own outbound mail (no original customer recovered) — never loop it back in
         }
