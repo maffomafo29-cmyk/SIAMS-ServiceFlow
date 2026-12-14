@@ -1712,3 +1712,20 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .siamsPageShell, .shell, body { overflow-x: hidden !important; max-width: 100vw !important; }
   img, svg, table { max-width: 100%; }
 }
+
+/* ---- / landing only: cold-room backdrop + tinted glass showcase (2026-12-14) ---- */
+.siamsPageShell .sfHomeHero { position: relative; overflow: hidden; isolation: isolate; }
+.siamsPageShell .sfHomeHero .sfHeroBackdrop { position: absolute; inset: 0; background: url('/sf-coldroom.jpg') center/cover no-repeat; z-index: 0; }
+.siamsPageShell .sfHomeHero .sfHeroBackdrop::after { content: ''; position: absolute; inset: 0; background: rgba(4, 7, 15, 0.80); }
+.siamsPageShell .sfHomeHero > *:not(.sfHeroBackdrop) { position: relative; z-index: 1; }
+.sfShowcase { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 18px; }
+.sfShowCard { border-radius: 22px; overflow: hidden; border: 1px solid rgba(255,255,255,0.24); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); color: #fff; }
+.sfShowCard img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; }
+.sfShowCard.sfTintRepair img { object-position: center 32%; }
+.sfShowBody { padding: 14px 16px 16px; }
+.sfShowBody h3 { margin: 0 0 4px; font-size: 16px; color: #fff; }
+.sfShowBody p { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.92); }
+.sfTintCold { background: rgba(14,165,233,0.22); border-color: rgba(56,189,248,0.5); box-shadow: 0 0 18px rgba(56,189,248,0.30); }
+.sfTintHvac { background: rgba(37,99,235,0.24); border-color: rgba(96,165,250,0.55); box-shadow: 0 0 18px rgba(59,130,246,0.32); }
+.sfTintRepair { background: rgba(4,120,87,0.24); border-color: rgba(52,211,153,0.5); box-shadow: 0 0 18px rgba(52,211,153,0.30); }
+@media (min-width: 641px) { .sfShowcase { grid-template-columns: repeat(3, 1fr); } }
