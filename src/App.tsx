@@ -824,6 +824,20 @@ function StaffPage() {
       const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       let sub = await registration.pushManager.getSubscription();
+      if (sub) {
+        // Stale-key guard: if this browser subscription was created under an old
+        // VAPID key, server sends signed with the current key will never decrypt
+        // on-device. Drop it so a fresh subscription is created below.
+        try {
+          const curKey: any = (sub.options && (sub.options as any).applicationServerKey) || null;
+          if (curKey) {
+            const want = urlBase64ToUint8Array(publicKey);
+            const have = new Uint8Array(curKey);
+            const mismatch = have.length !== want.length || have.some((v: number, i: number) => v !== want[i]);
+            if (mismatch) { try { await sub.unsubscribe(); } catch { /* ignore */ } sub = null; }
+          }
+        } catch { /* ignore */ }
+      }
       if (!sub) {
         sub = await registration.pushManager.subscribe({
           userVisibleOnly: true,
@@ -835,6 +849,21 @@ function StaffPage() {
         if (!quiet) { setPushStatus('error'); setPushMsg('Could not register this device for alerts: ' + (resp?.error || 'server error')); }
         return false;
       }
+      // Renewal: service workers cannot read localStorage, so their automatic
+      // re-subscribe POST would arrive unauthenticated (401). Re-post from the
+      // page instead, where the bearer token is available.
+      try {
+        const w: any = window as any;
+        if (!w.__sfPushRenewalBound) {
+          w.__sfPushRenewalBound = true;
+          registration.addEventListener('pushsubscriptionchange', async (ev: any) => {
+            try {
+              const ns = (ev && ev.newSubscription) || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) as any });
+              if (ns) await apiPost('/api/push/subscribe', { subscription: ns.toJSON(), userAgent: navigator.userAgent });
+            } catch { /* ignore */ }
+          });
+        }
+      } catch { /* ignore */ }
       setPushStatus('subscribed');
       if (!quiet) setPushMsg('Device Alerts Active ✓ — new enquiries, SLA warnings and contract faults will pop up on this device.');
       return true;

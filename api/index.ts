@@ -1407,6 +1407,24 @@ if (req.method === 'POST' && subPath === '/logout') {
         return;
       }
 
+      if (req.method === 'GET' && subPath === '/subscriptions') {
+        const authUser: any = await requireAuthUser(req);
+        if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
+        if (authUser.role !== 'admin') { res.status(403).json({ error: 'Admin only' }); return; }
+        const subs: any = await neonSql(
+          `SELECT s.id, s.user_id, s.endpoint, s.user_agent, s.active, s.created_at, s.last_seen_at, u.email AS user_email, u.full_name AS user_name
+           FROM sf_push_subscriptions s LEFT JOIN sf_users u ON u.id = s.user_id
+           ORDER BY s.last_seen_at DESC NULLS LAST, s.created_at DESC`
+        );
+        const data = (subs || []).map((s: any) => {
+          let host = 'unknown-host'; let tail = '';
+          try { host = new URL(String(s.endpoint)).host; tail = String(s.endpoint).slice(-6); } catch { /* keep defaults */ }
+          return { id: String(s.id).slice(0, 8), userId: s.user_id || null, userEmail: s.user_email || null, userName: s.user_name || null, host, endpointTail: tail, userAgent: s.user_agent || '', active: s.active !== false, createdAt: s.created_at, lastSeenAt: s.last_seen_at };
+        });
+        res.status(200).json({ ok: true, total: data.length, data });
+        return;
+      }
+
       if (req.method === 'POST' && subPath === '/subscribe') {
         const authUser: any = await requireAuthUser(req);
         if (!authUser) { res.status(401).json({ error: 'Authentication required' }); return; }
