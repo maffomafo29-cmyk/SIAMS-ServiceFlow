@@ -375,15 +375,12 @@ function PublicPage() {
         </div>
         <section className="sfShowcase" aria-label="Engineering showcase">
           <div className="sfShowCard sfTintCold">
-            <img src="/sf-coldroom.jpg" alt="Commercial walk-in cold room with ceiling evaporators" loading="lazy" />
             <div className="sfShowBody"><h3>Walk-In Cold Rooms &amp; Freezers</h3><p>Design, supply &amp; installation for butcheries, supermarkets, farms and lodges.</p></div>
           </div>
           <div className="sfShowCard sfTintHvac">
-            <img src="/sf-hvac.jpg" alt="Commercial ceiling cassette air conditioning installed in an office" loading="lazy" />
             <div className="sfShowBody"><h3>Commercial &amp; Industrial HVAC</h3><p>Split, cassette &amp; VRF systems sized, installed and commissioned properly.</p></div>
           </div>
           <div className="sfShowCard sfTintRepair">
-            <img src="/sf-repair.jpg" alt="Technician servicing an outdoor air-conditioning condenser unit" loading="lazy" />
             <div className="sfShowBody"><h3>24/7 Emergency Repairs — Lusaka</h3><p>Preventative maintenance &amp; rapid breakdown response, day or night.</p></div>
           </div>
         </section>

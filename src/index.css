@@ -710,17 +710,21 @@ body {
 .liquidWallpaper {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: 0;
   pointer-events: none;
-  background: #050912;
+  background-image: url('/sf-coldroom.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 .liquidWallpaper::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: url('/siams-logo.png') center 38% / min(78vw, 620px) no-repeat;
-  opacity: 0.42;
-  filter: saturate(1.25);
+  background: rgba(4, 7, 15, 0.80);
+  pointer-events: none;
 }
 .liquidWallpaper::after {
   content: "";
