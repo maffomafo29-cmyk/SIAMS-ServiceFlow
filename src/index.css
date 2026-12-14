@@ -714,7 +714,7 @@ body {
   height: 100vh;
   z-index: 0;
   pointer-events: none;
-  background-image: url('/sf-hero-ac.png');
+  background-image: url('/sf-coldroom.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -723,7 +723,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(4, 7, 15, 0.68);
+  background: rgba(4, 7, 15, 0.80);
   pointer-events: none;
 }
 .liquidWallpaper::after {
@@ -734,36 +734,6 @@ body {
     radial-gradient(circle at 18% 22%, rgba(45, 109, 170, 0.38) 0%, transparent 42%),
     radial-gradient(circle at 82% 68%, rgba(36, 165, 160, 0.30) 0%, transparent 45%),
     radial-gradient(circle at 55% 85%, rgba(30, 161, 85, 0.22) 0%, transparent 40%);
-}
-
-
-/* Apple iOS Dark Smoked Liquid Glass card — each foreground block on / gets its own */
-.siams-glow-card {
-  position: relative;
-  overflow: hidden;
-  background: rgba(6, 11, 24, 0.74);
-  backdrop-filter: blur(26px) saturate(185%);
-  -webkit-backdrop-filter: blur(26px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 22px;
-}
-.siams-glow-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: url('/siams-logo.png');
-  background-size: 75%;
-  background-position: center;
-  background-repeat: no-repeat;
-  filter: blur(34px) saturate(1.85) brightness(0.95);
-  opacity: 0.32;
-}
-/* ensure content paints above the glowing logo pseudo-element */
-.siams-glow-card > * {
-  position: relative;
-  z-index: 1;
 }
 .siamsPageShell { position: relative; z-index: 1; }
 /* page content paints above the fixed wallpaper layer */
@@ -1747,9 +1717,19 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   img, svg, table { max-width: 100%; }
 }
 
-/* ---- / landing only: sf-hero-ac sole wallpaper + hero glass card (2026-12-14) ---- */
+/* ---- / landing only: cold-room backdrop + tinted glass showcase (2026-12-14) ---- */
 .siamsPageShell .sfHomeHero { position: relative; overflow: hidden; isolation: isolate; }
-.siamsPageShell .sfHomeHero .sfHeroBackdrop { position: absolute; inset: 0; background: none; z-index: 0; }
-.siamsPageShell .sfHomeHero .sfHeroBackdrop::after { content: ''; position: absolute; inset: 0; background: none; }
+.siamsPageShell .sfHomeHero .sfHeroBackdrop { position: absolute; inset: 0; background: url('/sf-coldroom.jpg') center/cover no-repeat; z-index: 0; }
+.siamsPageShell .sfHomeHero .sfHeroBackdrop::after { content: ''; position: absolute; inset: 0; background: rgba(4, 7, 15, 0.80); }
 .siamsPageShell .sfHomeHero > *:not(.sfHeroBackdrop) { position: relative; z-index: 1; }
-
+.sfShowcase { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 18px; }
+.sfShowCard { border-radius: 22px; overflow: hidden; border: 1px solid rgba(255,255,255,0.24); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); color: #fff; }
+.sfShowCard img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; }
+.sfShowCard.sfTintRepair img { object-position: center 32%; }
+.sfShowBody { padding: 14px 16px 16px; }
+.sfShowBody h3 { margin: 0 0 4px; font-size: 16px; color: #fff; }
+.sfShowBody p { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.92); }
+.sfTintCold { background: rgba(14,165,233,0.22); border-color: rgba(56,189,248,0.5); box-shadow: 0 0 18px rgba(56,189,248,0.30); }
+.sfTintHvac { background: rgba(37,99,235,0.24); border-color: rgba(96,165,250,0.55); box-shadow: 0 0 18px rgba(59,130,246,0.32); }
+.sfTintRepair { background: rgba(4,120,87,0.24); border-color: rgba(52,211,153,0.5); box-shadow: 0 0 18px rgba(52,211,153,0.30); }
+@media (min-width: 641px) { .sfShowcase { grid-template-columns: repeat(3, 1fr); } }
