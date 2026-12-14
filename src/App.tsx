@@ -278,7 +278,8 @@ function PublicPage() {
     <div className="routePage siamsPageShell" style={{ position: "relative", zIndex: 1, minHeight: "100vh", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "36px 20px 64px", boxSizing: "border-box", margin: "0 auto", alignSelf: "center" }}>
       <div className="liquidWallpaper" aria-hidden="true" />
       <div className="routeContainer" style={{ width: "100%", maxWidth: "720px", margin: "0 auto", alignSelf: "center" }}>
-        <div className="routeHeader siamsHero liquidHeroCard sfHomeHero" style={{ width: "100%", maxWidth: "720px", margin: "0 auto 22px", padding: "28px 32px", borderRadius: "28px" }}>
+        <div className="siams-glow-card" style={{ width: "100%", maxWidth: "720px", margin: "0 auto 22px" }}>
+          <div className="routeHeader siamsHero liquidHeroCard sfHomeHero" style={{ width: "100%", padding: "28px 32px", borderRadius: 0 }}>
           <div className="sfHeroBackdrop" aria-hidden="true" />
           <div className="orbitStage" ref={orbitStageRef} onPointerMove={orbitTilt} onPointerLeave={orbitTiltReset} aria-label="SIAMS RB orbiting repair services">
             <div className="orbitCenter" aria-hidden="true">
@@ -304,8 +305,10 @@ function PublicPage() {
           <div className="heroHeadlineTile"><h1 className="siamsHeroTitle textOnDark kineticHeadline">Your <span key={headlineIdx} className="kineticWord">{ORBIT_HEADLINE_WORDS[headlineIdx]}</span> restored fast</h1><h2 className="siamsHeroSub textOnDarkIce">Commercial Refrigeration, Cold Rooms &amp; HVAC Specialists — Zambia</h2></div>
           <div className="guaranteeBadge"><span>⚡</span> 5-Minute Response Guarantee</div>
         </div>
+        </div>
 
-        <div className="glass glassLg glassCard" ref={orbitFormRef}>
+        <div className="siams-glow-card" style={{ marginTop: 18 }}>
+          <div className="glass glassLg glassCard" ref={orbitFormRef}>
           <div className="categoryChips">
             {categories.map(c => (
               <button
@@ -373,17 +376,7 @@ function PublicPage() {
             {submitMsg && <div style={{ marginTop: 12, fontSize: 13, color: '#4ade80', fontWeight: 600 }}>{submitMsg}</div>}
           </form>
         </div>
-        <section className="sfShowcase" aria-label="Engineering showcase">
-          <div className="sfShowCard sfTintCold">
-            <div className="sfShowBody"><h3>Walk-In Cold Rooms &amp; Freezers</h3><p>Design, supply &amp; installation for butcheries, supermarkets, farms and lodges.</p></div>
-          </div>
-          <div className="sfShowCard sfTintHvac">
-            <div className="sfShowBody"><h3>Commercial &amp; Industrial HVAC</h3><p>Split, cassette &amp; VRF systems sized, installed and commissioned properly.</p></div>
-          </div>
-          <div className="sfShowCard sfTintRepair">
-            <div className="sfShowBody"><h3>24/7 Emergency Repairs — Lusaka</h3><p>Preventative maintenance &amp; rapid breakdown response, day or night.</p></div>
-          </div>
-        </section>
+        </div>
         <div className="glass glassLg glassCard" style={{ marginTop: 18 }}>
           <h3 style={{ margin: '0 0 6px', color: '#ffffff', fontSize: 16 }}>Already have an account? View your enquiries</h3>
           <p style={{ color: '#dbeafe', fontSize: 13, margin: '0 0 12px' }}>Signed-up prospects: sign in with the email &amp; password you registered with to see your submitted enquiries and their status.</p>
