@@ -1780,15 +1780,23 @@ if (req.method === 'POST' && subPath === '/logout') {
           const prospectGuest: any = await neonSql(`SELECT COUNT(*)::int AS c FROM sf_guest_enquiries WHERE guest_type <> 'contract' AND status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted','Open','Pending')`);
           const prospectExt: any = await neonSql(`SELECT COUNT(*)::int AS c FROM sf_enquiries WHERE status IN ('New','Assigned','In Progress','Responded','Assessment','Quoted','Open','Pending')`);
           const prospectOpen = Number((prospectGuest[0] && prospectGuest[0].c) || 0) + Number((prospectExt[0] && prospectExt[0].c) || 0);
+          const paidInv = invoices.filter((i: any) => i.status === 'Paid');
+          const toDaysOpen = (e: any) => Math.floor((Date.now() - new Date(e.created_at).getTime()) / 86400000);
           const briefing = {
             generated_at: new Date().toISOString(),
             prospect_open_count: prospectOpen,
             unresolved_count: unresolved.length,
             unresolved_overdue_5days: overdue5.length,
-            overdue_items: overdue5.map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, days_open: Math.floor((Date.now() - new Date(e.created_at).getTime()) / 86400000) })),
+            overdue_items: overdue5.map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, days_open: toDaysOpen(e) })),
+            unresolved_items: unresolved.slice(0, 20).map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, status: e.status, days_open: toDaysOpen(e), overdue_5days: Date.now() - new Date(e.created_at).getTime() > 5 * 24 * 60 * 60 * 1000 })),
             resolved_count: resolved.length,
+            resolved_items: resolved.slice(0, 10).map((e: any) => ({ wo: e.wo_number, customer: e.customer_name, request: e.request, resolved_at: e.resolved_at, created_at: e.created_at })),
             invoices_sent: sentInv.length,
             invoices_pending_payment: pendingInv.length,
+            invoices_pending_items: pendingInv.slice(0, 20).map((i: any) => ({ invoice_number: i.invoice_number, customer_name: i.customer_name, total: Number(i.total || 0), status: i.status, created_at: i.created_at })),
+            invoices_paid_count: paidInv.length,
+            invoices_paid_items: paidInv.slice(0, 20).map((i: any) => ({ invoice_number: i.invoice_number, customer_name: i.customer_name, total: Number(i.total || 0), status: i.status, paid_at: i.paid_at, created_at: i.created_at })),
+            total_paid: paidInv.reduce((sum: number, i: any) => sum + Number(i.total || 0), 0),
             total_outstanding: pendingInv.reduce((sum: number, i: any) => sum + Number(i.total || 0), 0),
           };
           try { await pushSlaWarnings(); } catch {}

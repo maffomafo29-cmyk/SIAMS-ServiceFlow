@@ -26,6 +26,12 @@ describe('ServiceFlow Contract Tests', () => {
       assert.ok(bridgeSource().includes('outlook.office365.com'), 'bridge must use Office365 IMAP/SMTP');
       assert.ok(bridgeSource().includes('/api/webhooks/ai-fallback-check'), 'bridge must run ai-fallback-check');
       assert.ok(bridgeSource().includes('/api/cron/daily-briefing'), 'bridge must deliver CEO daily briefing');
+      assert.ok(bridgeSource().includes("from 'pdfkit'"), 'bridge must generate the CEO briefing PDF with pdfkit');
+      assert.ok(bridgeSource().includes('buildBriefingPdf'), 'bridge must build a formal briefing PDF');
+      assert.ok(bridgeSource().includes('SIAMS-RB-Daily-Briefing-'), 'briefing PDF filename must be SIAMS-RB-Daily-Briefing-YYYY-MM-DD.pdf');
+      assert.ok(bridgeSource().includes('Africa/Lusaka') && bridgeSource().includes('formatBriefingTimestamp'), 'briefing timestamp must be clean Africa/Lusaka CAT, never raw ISO');
+      assert.ok(bridgeSource().includes("contentType: 'application/pdf'"), 'briefing PDF must be attached to the CEO email');
+      assert.ok(apiSource().includes('resolved_items') && apiSource().includes('invoices_paid_items') && apiSource().includes('unresolved_items'), 'daily-briefing API must supply resolved + pending/paid invoice line items for the PDF');
       assert.ok(bridgeSource().includes('SIAMS_INTAKE_EMAIL'), 'bridge must support provider-agnostic SIAMS_INTAKE_EMAIL');
       assert.ok(bridgeSource().includes('SIAMS_INTAKE_PASSWORD'), 'bridge must support SIAMS_INTAKE_PASSWORD');
       assert.ok(bridgeSource().includes('IMAP_HOST') && bridgeSource().includes('SMTP_HOST'), 'bridge must allow IMAP_HOST/SMTP_HOST overrides');

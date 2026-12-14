@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
+import PDFDocument from 'pdfkit';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF_TEST = process.argv.includes('--self-test');
@@ -260,11 +261,12 @@ function getTransporter() {
   }
   return transporter;
 }
-async function smtpSend(to, subject, text) {
+async function smtpSend(to, subject, text, attachments) {
   const info = await getTransporter().sendMail({
     from: '"SIAMS RB Engineering & Refrigeration" <' + INTAKE_EMAIL + '>',
     replyTo: REPLY_TO_EMAIL,
     to, subject, text,
+    ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
   });
   log('SMTP sent to', to, '-', subject, '(' + info.messageId + ')');
   return info;
@@ -319,6 +321,141 @@ async function pollInboxOnce() {
   } finally { await client.logout().catch(() => {}); }
 }
 
+// ---------- CEO briefing PDF (formal A4 executive report) ----------
+function catParts(date) {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Lusaka', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+  const parts = {};
+  for (const part of fmt.formatToParts(date)) parts[part.type] = part.value;
+  return parts;
+}
+function formatBriefingTimestamp(date) {
+  const p = catParts(date);
+  return p.day + ' ' + p.month + ' ' + p.year + ', ' + String(p.hour).padStart(2, '0') + ':' + p.minute + ' ' + p.dayPeriod + ' CAT';
+}
+function briefingDateStamp(date) {
+  const p = catParts(date);
+  const months = { Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06', Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12' };
+  return p.year + '-' + (months[p.month] || '01') + '-' + String(p.day).padStart(2, '0');
+}
+function zmw(n) {
+  return 'K' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+function pdfTrunc(v, n) {
+  const t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1).trim() + '..' : t;
+}
+function pdfDate(v) {
+  if (!v) return '-';
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  const p = catParts(d);
+  return p.day + ' ' + p.month + ' ' + p.year;
+}
+function buildBriefingPdf(b, generatedAt) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 48, bottom: 48, left: 48, right: 48 }, info: { Title: 'SIAMS RB Daily Executive Briefing', Author: 'SIAMS RB Engineering & Refrigeration' } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    const stamp = formatBriefingTimestamp(generatedAt);
+    const W = 499; // A4 content width at 48pt margins
+    const NAVY = '#0b2a4a';
+    // Header band
+    doc.rect(0, 0, 595, 96).fill(NAVY);
+    doc.rect(0, 96, 595, 4).fill('#c9a227');
+    doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(19).text('SIAMS RB', 48, 24, { lineBreak: false });
+    doc.font('Helvetica').fontSize(11).text('Engineering & Refrigeration', 48, 50, { lineBreak: false });
+    doc.font('Helvetica-Bold').fontSize(15).text('Daily Executive Briefing', 48, 24, { width: W, align: 'right', lineBreak: false });
+    doc.font('Helvetica').fontSize(11).text(stamp, 48, 50, { width: W, align: 'right', lineBreak: false });
+    doc.y = 122;
+    const ensure = (h) => { if (doc.y + h > 792) doc.addPage(); };
+    const section = (title) => {
+      ensure(60);
+      doc.moveDown(0.6);
+      doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(13).text(title, 48, doc.y, { width: W, lineBreak: false });
+      doc.rect(48, doc.y + 2, W, 1.5).fill('#c9a227');
+      doc.y += 10;
+      doc.fillColor('#111827');
+    };
+    const para = (txt) => {
+      ensure(30);
+      doc.font('Helvetica').fontSize(10.5).fillColor('#111827').text(txt, 48, doc.y, { width: W });
+      doc.moveDown(0.3);
+    };
+    const table = (cols, rows, highlightIdx) => {
+      const hl = new Set(highlightIdx || []);
+      const drawHeader = () => {
+        ensure(28);
+        let x = 48;
+        doc.rect(48, doc.y, W, 20).fill(NAVY);
+        doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(9.5);
+        for (const c of cols) {
+          doc.text(c.label, x + 6, doc.y + 6, { width: c.w - 12, align: c.align || 'left', lineBreak: false, ellipsis: true });
+          x += c.w;
+        }
+        doc.y += 20;
+        doc.fillColor('#111827').font('Helvetica').fontSize(9.5);
+      };
+      drawHeader();
+      if (!rows.length) {
+        doc.rect(48, doc.y, W, 20).fill('#ffffff').stroke('#cbd5e1');
+        doc.text('None', 54, doc.y + 6, { width: W - 12, lineBreak: false });
+        doc.y += 20;
+        return;
+      }
+      rows.forEach((row, ri) => {
+        if (doc.y + 20 > 792) { doc.addPage(); drawHeader(); }
+        const hot = hl.has(ri);
+        doc.rect(48, doc.y, W, 20).fill(hot ? '#fee2e2' : (ri % 2 ? '#f8fafc' : '#ffffff')).stroke('#cbd5e1');
+        let x = 48;
+        row.forEach((cell, ci) => {
+          doc.font(hot ? 'Helvetica-Bold' : 'Helvetica').fillColor(hot ? '#991b1b' : '#111827')
+            .text(pdfTrunc(cell, Math.max(8, Math.floor(cols[ci].w / 5.2))), x + 6, doc.y + 6, { width: cols[ci].w - 12, align: cols[ci].align || 'left', lineBreak: false, ellipsis: true });
+          x += cols[ci].w;
+        });
+        doc.y += 20;
+      });
+      doc.fillColor('#111827');
+    };
+    // Executive summary
+    section('Executive Summary');
+    para('Open prospect enquiries: ' + (b.prospect_open_count ?? '-'));
+    para('Unresolved contract enquiries: ' + (b.unresolved_count ?? '-') + '  |  Overdue 5+ days: ' + (b.unresolved_overdue_5days ?? '-'));
+    para('Recently resolved jobs: ' + (b.resolved_count ?? '-'));
+    para('Pending invoices: ' + (b.invoices_pending_payment ?? '-') + '  |  Outstanding: ZMW ' + zmw(b.total_outstanding));
+    para('Paid invoices: ' + (b.invoices_paid_count ?? '-') + '  |  Paid total: ZMW ' + zmw(b.total_paid));
+    // 1) Open prospect enquiries
+    section('Open Prospect Enquiries');
+    para((b.prospect_open_count ?? 0) + ' prospect enquiries are currently open and awaiting follow-up.');
+    // 2) Unresolved contract issues (5+ days overdue highlighted)
+    section('Unresolved Contract Issues');
+    para('Total unresolved: ' + (b.unresolved_count ?? '-') + '  |  Overdue 5+ days: ' + (b.unresolved_overdue_5days ?? '-') + ' (highlighted in red).');
+    const unresolvedRows = (Array.isArray(b.unresolved_items) && b.unresolved_items.length ? b.unresolved_items : (b.overdue_items || []))
+      .map((it) => [it.wo || '-', it.customer || '-', it.request || '-', String(it.days_open ?? '-') + (it.days_open > 5 ? ' days OVERDUE' : ' days')]);
+    const hotIdx = (Array.isArray(b.unresolved_items) && b.unresolved_items.length ? b.unresolved_items : (b.overdue_items || [])).map((it, i) => (it.overdue_5days || it.days_open > 5 ? i : -1)).filter((i) => i >= 0);
+    table([{ label: 'WO', w: 78 }, { label: 'Customer', w: 120 }, { label: 'Request', w: 201 }, { label: 'Days Open', w: 100, align: 'right' }], unresolvedRows, hotIdx);
+    // 3) Recently resolved jobs
+    section('Recently Resolved Jobs');
+    para('Total resolved: ' + (b.resolved_count ?? '-'));
+    const resolvedRows = (b.resolved_items || []).map((it) => [it.wo || '-', it.customer || '-', it.request || '-', pdfDate(it.resolved_at || it.created_at)]);
+    table([{ label: 'WO', w: 78 }, { label: 'Customer', w: 120 }, { label: 'Request', w: 171 }, { label: 'Resolved', w: 130 }], resolvedRows, []);
+    // 4) Pending invoices
+    section('Pending Invoices (ZMW)');
+    const pendingRows = (b.invoices_pending_items || []).map((it) => [it.invoice_number || '-', it.customer_name || '-', zmw(it.total), pdfDate(it.created_at)]);
+    table([{ label: 'Invoice No', w: 110 }, { label: 'Customer', w: 169 }, { label: 'Amount (K)', w: 110, align: 'right' }, { label: 'Date', w: 110 }], pendingRows, []);
+    para('Total outstanding (pending payment): ZMW ' + zmw(b.total_outstanding));
+    // 5) Paid invoices
+    section('Paid Invoices (ZMW)');
+    const paidRows = (b.invoices_paid_items || []).map((it) => [it.invoice_number || '-', it.customer_name || '-', zmw(it.total), pdfDate(it.paid_at || it.created_at)]);
+    table([{ label: 'Invoice No', w: 110 }, { label: 'Customer', w: 169 }, { label: 'Amount (K)', w: 110, align: 'right' }, { label: 'Paid Date', w: 110 }], paidRows, []);
+    para('Total paid: ZMW ' + zmw(b.total_paid));
+    doc.moveDown(1.2);
+    doc.font('Helvetica-Oblique').fontSize(9).fillColor('#64748b').text('Generated ' + stamp + ' (Africa/Lusaka, CAT) - SIAMS RB Engineering & Refrigeration - Daily Executive Briefing', 48, doc.y, { width: W, align: 'center' });
+    doc.end();
+  });
+}
+
 // ---------- 05:00 CAT Daily CEO Briefing ----------
 function msUntilNextDailyBriefingCAT(now) {
   // CAT = UTC+2 year-round (no DST). Work in CAT wall-clock numbers.
@@ -332,20 +469,28 @@ async function sendDailyBriefing() {
   if (!CEO_EMAIL) { log('CEO_EMAIL not set — skipping 05:00 CAT briefing email'); return; }
   const json = await apiFetch('/api/cron/daily-briefing', { method: 'GET' });
   const b = (json && json.briefing) || {};
+  const now = new Date();
+  const stamp = formatBriefingTimestamp(now);
+  const filename = 'SIAMS-RB-Daily-Briefing-' + briefingDateStamp(now) + '.pdf';
+  const pdf = await buildBriefingPdf(b, now);
   const lines = [
     'SIAMS RB Engineering & Refrigeration — Daily CEO Briefing',
-    'Generated: ' + (b.generated_at || new Date().toISOString()),
+    'Generated: ' + stamp,
     '',
     'Open prospect enquiries: ' + (b.prospect_open_count ?? '—'),
     'Unresolved contract enquiries: ' + (b.unresolved_count ?? '—') + ' (overdue 5+ days: ' + (b.unresolved_overdue_5days ?? '—') + ')',
     'Resolved (recent): ' + (b.resolved_count ?? '—'),
-    'Invoices sent: ' + (b.invoices_sent ?? '—') + ' | Pending payment: ' + (b.invoices_pending_payment ?? '—') + ' | Outstanding: ZMW ' + (b.total_outstanding ?? '—'),
+    'Invoices sent: ' + (b.invoices_sent ?? '—') + ' | Pending payment: ' + (b.invoices_pending_payment ?? '—') + ' | Outstanding: ZMW ' + zmw(b.total_outstanding),
+    'Invoices paid: ' + (b.invoices_paid_count ?? '—') + ' | Paid total: ZMW ' + zmw(b.total_paid),
+    '',
+    'A formal PDF copy of this briefing is attached: ' + filename,
   ];
   if (Array.isArray(b.overdue_items) && b.overdue_items.length) {
     lines.push('', 'Overdue 5+ days:');
     for (const it of b.overdue_items) lines.push('- ' + it.wo + ' | ' + it.customer + ' | ' + it.request + ' | ' + it.days_open + ' day(s) open');
   }
-  await smtpSend(CEO_EMAIL, 'SIAMS RB — Daily CEO Briefing (05:00 CAT)', lines.join('\n'));
+  await smtpSend(CEO_EMAIL, 'SIAMS RB — Daily CEO Briefing (05:00 CAT)', lines.join('\n'), [{ filename, content: pdf, contentType: 'application/pdf' }]);
+  log('CEO briefing PDF attached:', filename, '(' + pdf.length + ' bytes) ->', CEO_EMAIL);
 }
 let briefingTimer = null;
 function scheduleDailyBriefing() {
@@ -366,13 +511,23 @@ async function main() {
     const okFwd = fwdProbe.senderEmail === 'jane@example.com' && fwdProbe.senderName === 'Jane Client';
     const ms = msUntilNextDailyBriefingCAT(new Date('2026-12-12T10:00:00Z'));
     const okTime = ms === 17 * 3600 * 1000; // 2026-12-12 12:00 CAT -> next 05:00 CAT = 17h
-    console.log(JSON.stringify({ selfTest: true, probeOk: okProbe, forwardedProbeOk: okFwd, briefingCalcOk: okTime, baseUrl: SERVICEFLOW_BASE_URL, provider: PROVIDER, intakeEmail: INTAKE_EMAIL, replyToEmail: REPLY_TO_EMAIL, imapHost: IMAP_HOST, imapPort: IMAP_PORT, smtpHost: SMTP_HOST, smtpPort: SMTP_PORT, outlookEmail: OUTLOOK_EMAIL, passwordSet: Boolean(INTAKE_PASSWORD), ceoSet: Boolean(CEO_EMAIL), secretSet: Boolean(WEBHOOK_SECRET) }, null, 2));
-    const configOk = okProbe && okFwd && okTime && (Boolean(CEO_EMAIL) || !INTAKE_PASSWORD);
+    const sampleDate = new Date();
+    const pdfBuf = await buildBriefingPdf({ prospect_open_count: 2, unresolved_count: 1, unresolved_overdue_5days: 1, overdue_items: [{ wo: 'WO-1', customer: 'Test', request: 'Compressor fault', days_open: 7 }], unresolved_items: [{ wo: 'WO-1', customer: 'Test', request: 'Compressor fault', days_open: 7, overdue_5days: true }], resolved_count: 1, resolved_items: [{ wo: 'WO-0', customer: 'Test', request: 'Service', resolved_at: sampleDate.toISOString() }], invoices_pending_payment: 1, total_outstanding: 1500, invoices_pending_items: [{ invoice_number: 'INV-1', customer_name: 'Test', total: 1500, created_at: sampleDate.toISOString() }], invoices_paid_count: 1, total_paid: 900, invoices_paid_items: [{ invoice_number: 'INV-0', customer_name: 'Test', total: 900, paid_at: sampleDate.toISOString() }] }, sampleDate);
+    const okPdf = pdfBuf.length > 1000 && pdfBuf.subarray(0, 4).toString() === '%PDF';
+    const okStamp = formatBriefingTimestamp(new Date('2026-12-14T03:00:00Z')) === '14 Dec 2026, 05:00 AM CAT';
+    const okFilename = ('SIAMS-RB-Daily-Briefing-' + briefingDateStamp(new Date('2026-12-14T03:00:00Z')) + '.pdf') === 'SIAMS-RB-Daily-Briefing-2026-12-14.pdf';
+    console.log(JSON.stringify({ selfTest: true, probeOk: okProbe, forwardedProbeOk: okFwd, briefingCalcOk: okTime, briefingPdfOk: okPdf, briefingStampOk: okStamp, briefingFilenameOk: okFilename, baseUrl: SERVICEFLOW_BASE_URL, provider: PROVIDER, intakeEmail: INTAKE_EMAIL, replyToEmail: REPLY_TO_EMAIL, imapHost: IMAP_HOST, imapPort: IMAP_PORT, smtpHost: SMTP_HOST, smtpPort: SMTP_PORT, outlookEmail: OUTLOOK_EMAIL, passwordSet: Boolean(INTAKE_PASSWORD), ceoSet: Boolean(CEO_EMAIL), secretSet: Boolean(WEBHOOK_SECRET) }, null, 2));
+    const configOk = okProbe && okFwd && okTime && okPdf && okStamp && okFilename && (Boolean(CEO_EMAIL) || !INTAKE_PASSWORD);
     process.exit(configOk ? 0 : 1);
   }
   if (!INTAKE_PASSWORD) {
     console.error('[siams-outlook-bridge] ERROR: SIAMS_INTAKE_PASSWORD (or legacy SIAMS_OUTLOOK_PASSWORD) missing in .env.bridge. Create an App Password (bridge/README.md) and restart.');
     process.exit(1);
+  }
+  if (process.argv.includes('--briefing-now')) {
+    await sendDailyBriefing();
+    log('one-off CEO briefing sent (--briefing-now)');
+    process.exit(0);
   }
   log('starting — IMAP poll every 15s on', INTAKE_EMAIL, '@', IMAP_HOST + ':' + IMAP_PORT, 'SMTP', SMTP_HOST + ':' + SMTP_PORT, 'Reply-To', REPLY_TO_EMAIL, '->', SERVICEFLOW_BASE_URL);
   const tick = async () => {
