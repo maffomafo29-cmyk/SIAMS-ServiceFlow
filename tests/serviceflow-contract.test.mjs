@@ -312,7 +312,7 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(!src.includes('<th>UNIT</th>'), 'invoice table must NOT have UNIT column');
   });
 
-  it('PDF header: contained 56x56 logo + corporate branding + contact strip', () => {
+  it('PDF header: contained 64x64 real logo + corporate branding + contact strip', () => {
     const src = pdfSrc();
     assert.ok(src.includes('SIAMS RB ENGINEERING &amp; REFRIGERATION LIMITED'), 'firm name must appear');
     assert.ok(src.includes('REFRIGERATION · AIR CONDITIONING · CONSTRUCTION · ELECTRICAL'), 'tagline must appear');
@@ -321,7 +321,7 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('+260 977 778 465'), 'tel must appear');
     assert.ok(src.includes('width:64px;height:64px'), 'logo must be contained at 64x64px');
     assert.ok(src.includes('width:240px'), 'watermark must be 240px wide');
-    assert.ok(src.includes('opacity:0.06'), 'watermark must be subtle');
+    assert.ok((src.match(/data:image\/png;base64,/g) || []).length >= 2, 'real logo used for header emblem AND watermark (alpha-baked, no CSS opacity needed)');
   });
 
   it('PDF footer: brand strip + Customer Satisfaction + payee line pinned to bottom', () => {
