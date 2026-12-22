@@ -50,7 +50,7 @@ export type BrandedPdfData = {
 };
 
 const DDMMYYYY = (iso: string | undefined): string => {
-  if (!iso) return new Date().toLocaleDateString('en-GB');
+  if (!iso || /invalid/i.test(String(iso))) return new Date().toLocaleDateString('en-GB');
   const s = String(iso).trim();
   const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[3]}/${m[2]}/${m[1]}`;

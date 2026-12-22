@@ -682,7 +682,7 @@ function ClientsPage() {
                   const quoteData = {
                     title: 'Quotation', docType: 'Quotation PDF', refNo: q.quote_number || String(q.id || '').slice(0, 8),
                     client: q.customer, clientLabel: 'Client', site: q.site || '', contact: q.contact || '', phone: q.contact || sel.phone || '',
-                    status: q.status || 'Awaiting response', created: q.created_at ? new Date(q.created_at).toLocaleString('en-GB') : '',
+                    status: q.status || 'Awaiting response', created: q.created_at || '',
                     section: 'Quotations', problem: String(q.job || 'Quotation'), items: qItems,
                   };
                   return (
@@ -716,7 +716,7 @@ function ClientsPage() {
                   const invoiceData = {
                     title: 'Tax Invoice', docType: 'Invoice PDF', refNo: inv.invoice_number || String(inv.id || '').slice(0, 8),
                     client: inv.customer_name, clientLabel: 'Client', site: inv.site || '', contact: inv.customer_contact || '', phone: inv.customer_contact || sel.phone || '',
-                    status: inv.status || 'Draft', created: inv.created_at ? new Date(inv.created_at).toLocaleString('en-GB') : '',
+                    status: inv.status || 'Draft', created: inv.created_at || '',
                     section: 'Invoices', problem: String(inv.notes || 'Invoice'), items: invItems.map((it: any) => ({ description: it.description, quantity: it.quantity, unit: it.unit, unitPrice: it.unit_price, total: it.line_total })),
                   };
                   return (
