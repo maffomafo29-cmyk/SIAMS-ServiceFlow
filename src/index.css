@@ -1710,6 +1710,7 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .siamsPpvBar { padding: 8px 10px !important; row-gap: 6px; }
   .siamsPpvActions { width: 100%; justify-content: space-between; }
   .siamsPpvBtn { flex: 1 1 auto; padding: 10px 10px !important; font-size: 13px !important; min-width: 0; }
+  .siamsPpvBtnClose { flex: 0 0 auto !important; width: 44px; min-width: 44px; padding: 10px 0 !important; text-align: center; }
   .siamsPpvRef { font-size: 14px !important; }
   .siamsPpvFrame { width: 100% !important; height: 100% !important; }
   /* Global overflow guard */

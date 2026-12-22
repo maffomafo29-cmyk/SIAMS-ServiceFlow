@@ -527,7 +527,10 @@ export function openDocumentPreview(d: BrandedPdfData) {
   const iframe = document.createElement('iframe');
   iframe.className = 'siamsPpvFrame';
   iframe.title = 'SIAMS RB \\u2014 ' + d.refNo;
-  iframe.setAttribute('srcdoc', html);
+  // Fit the fixed-width A4 sheet to narrow preview viewports (screen only; print/PDF unaffected)
+  const fitBlock = '<style>@media screen and (max-width: 820px){html,body{width:100% !important;height:auto !important;overflow-x:hidden !important}}</style>'
+    + '<script>(function(){function fit(){var d=document.querySelector(\'.doc\');if(!d)return;if(d.offsetWidth<=window.innerWidth-16){d.style.transform=\'\';document.body.style.height=\'\';return}var s=(window.innerWidth-16)/d.offsetWidth;d.style.transformOrigin=\'top left\';d.style.transform=\'scale(\'+s+\')\';document.body.style.height=(d.offsetHeight*s+24)+\'px\'}window.addEventListener(\'resize\',fit);setTimeout(fit,60)})();<' + '/script>';
+  iframe.setAttribute('srcdoc', html.replace('</body>', fitBlock + '</body>'));
   panel.appendChild(iframe);
   overlay.appendChild(panel);
   document.body.appendChild(overlay);
