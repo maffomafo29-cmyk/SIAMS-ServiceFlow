@@ -8,3 +8,4 @@ dist
 bridge/node_modules/
 bridge/.bridge-state.json
 .env*
+check_qt.js
