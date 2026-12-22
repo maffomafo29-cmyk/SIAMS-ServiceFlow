@@ -326,11 +326,14 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
 
   it('PDF footer: brand strip + Customer Satisfaction + payee line pinned to bottom', () => {
     const src = pdfSrc();
-    assert.ok(src.includes('GREE'), 'footer must show GREE');
-    assert.ok(src.includes('LG'), 'footer must show LG');
-    assert.ok(src.includes('CARRIER'), 'footer must show CARRIER');
-    assert.ok(src.includes('SAMSUNG'), 'footer must show SAMSUNG');
-    assert.ok(src.includes('TRANE'), 'footer must show TRANE');
+    assert.ok(src.includes('alt="SIAMS RB"'), 'footer must show real SIAMS RB partner logo');
+    assert.ok(src.includes('alt="IQ"'), 'footer must show real IQ partner logo');
+    assert.ok(src.includes('alt="Daikin"'), 'footer must show real Daikin partner logo');
+    assert.ok(src.includes('alt="Danfoss"'), 'footer must show real Danfoss partner logo');
+    assert.ok(src.includes('alt="Alliance Air"'), 'footer must show real Alliance Air partner logo');
+    assert.ok(src.includes('alt="Jet-Air"'), 'footer must show real Jet-Air partner logo');
+    assert.ok(src.includes('alt="Samsung"'), 'footer must show real Samsung partner logo');
+    assert.ok((src.match(/class="plogo/g) || []).length === 7, 'exactly 7 real partner logos, no invented SVGs');
     assert.ok(src.includes('Customer Satisfaction is our first Priority'), 'footer must show satisfaction line');
     assert.ok(src.includes('All Payment Should be made in favor of SIAMS RB ENGINEERING &amp; REFRIGERATION LTD'), 'footer must show payee line');
     assert.ok(src.includes('@page{size:A4 portrait;margin:0}'), 'print must use full A4 with zero margin');
