@@ -330,19 +330,25 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
   it('PDF footer: OUR BRANDS & PARTNERS strip + payee line pinned to bottom', () => {
     const src = pdfSrc();
     assert.ok(src.includes('alt="SIAMS RB"'), 'footer must show real SIAMS RB partner logo');
-    assert.ok(src.includes('alt="IQ"'), 'footer must show real IQ partner logo');
-    assert.ok(src.includes('alt="Daikin"'), 'footer must show real Daikin partner logo');
-    assert.ok(src.includes('alt="Danfoss"'), 'footer must show real Danfoss partner logo');
-    assert.ok(src.includes('alt="Alliance Air"'), 'footer must show real Alliance Air partner logo');
-    assert.ok(src.includes('alt="Jet-Air"'), 'footer must show real Jet-Air partner logo');
-    assert.ok(src.includes('alt="Samsung"'), 'footer must show real Samsung partner logo');
-    assert.ok((src.match(/class="plogo/g) || []).length === 6, '6 partner logos in strip (SIAMS pyramid moved to header right)');
+    assert.ok((src.includes('alt="IQ"') || src.includes('alt=\\"IQ\\"')), 'footer must show real IQ partner logo');
+    assert.ok((src.includes('alt="Daikin"') || src.includes('alt=\\"Daikin\\"')), 'footer must show real Daikin partner logo');
+    assert.ok((src.includes('alt="Danfoss"') || src.includes('alt=\\"Danfoss\\"')), 'footer must show real Danfoss partner logo');
+    assert.ok((src.includes('alt="Alliance Air"') || src.includes('alt=\\"Alliance Air\\"')), 'footer must show real Alliance Air partner logo');
+    assert.ok((src.includes('alt="Jet-Air"') || src.includes('alt=\\"Jet-Air\\"')), 'footer must show real Jet-Air partner logo');
+    assert.ok((src.includes('alt="Samsung"') || src.includes('alt=\\"Samsung\\"')), 'footer must show real Samsung partner logo');
+    assert.ok(((src.match(/class="plogo/g) || []).length + (src.match(/class=\\"plogo/g) || []).length) === 6, '6 partner logos in strip (SIAMS pyramid moved to header right)');
     assert.ok((src.match(/class="emblemRight/g) || []).length === 1, 'black SIAMS pyramid emblem on header right');
     assert.ok(src.includes('OUR BRANDS &amp; PARTNERS:'), 'footer label OUR BRANDS & PARTNERS:');
     assert.ok(src.includes('min-height:295mm;height:auto'), 'true 1-page A4 fit (no fixed 297mm body height)');
     
     assert.ok(src.includes('All Payment Should be made in favor of SIAMS RB ENGINEERING &amp; REFRIGERATION LTD'), 'footer must show payee line');
-    assert.ok(src.includes('@page{size:A4 portrait;margin:0}'), 'print must use full A4 with zero margin');
+    assert.ok(src.includes('const CORPORATE_FOOTER_HTML ='), 'corporate footer must be one shared const used by ALL builders');
+    assert.ok(src.includes('.corpFooter .stripLabel'), 'generic builder (Enquiry/Work Order/Issues/Activity/Contract Clients/Equipment) must style the corporate footer');
+    assert.ok(src.includes('+ CORPORATE_FOOTER_HTML'), 'generic builder must emit the exact corporate footer');
+    assert.ok(src.includes('.footer{position:fixed;bottom:0;left:0;right:0;background:#ffffff;padding-top:2mm}') && src.includes('.doc{min-height:auto;height:auto;padding-bottom:6mm;display:block}'), 'branded builder: footer repeats on every printed page with clearance');
+    assert.ok(src.includes('.corpFooter{position:fixed;bottom:0;left:0;right:0;background:#ffffff;margin:0;padding:2mm 16mm 4mm}.corpFooter .brandStrip{display:block;text-align:center}') && src.includes('.doc{min-height:auto;height:auto;padding-bottom:6mm;display:block}'), 'generic builder: footer repeats on every printed page with clearance');
+    assert.ok(src.includes('@page{size:A4 portrait;margin:0 0 34mm 0}'), 'print must reserve a 34mm footer zone on EVERY page');
+    assert.ok(src.includes('.footer{position:fixed;bottom:0;left:0;right:0;background:#ffffff;padding-top:2mm}') && src.includes('.doc{min-height:auto;height:auto;padding-bottom:6mm;display:block}'), 'corporate footer repeats at the bottom of every printed page');
     assert.ok(src.includes('margin-top:auto'), 'footer must be pinned to bottom');
   });
 
