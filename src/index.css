@@ -1305,7 +1305,7 @@ input, select, textarea { font-size: 16px !important; }
 .staffShell .wfBadge { display: inline-block; padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(36,165,160,0.55); background: rgba(36,165,160,0.14); color: #99f6e4; font: 700 12px 'IBM Plex Sans', Arial, sans-serif; white-space: nowrap; }
 
 /* In-app Document Preview Modal (View PDF) — dark Liquid Glass action bar, formal doc iframe */
-.siamsPpvOverlay { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: rgba(4,7,15,0.72); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); padding: 0; }
+.siamsPpvOverlay { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(4,7,15,0.72); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); padding: 24px 16px; }
 .siamsPpvPanel { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
 .siamsPpvBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: linear-gradient(145deg, rgba(255,255,255,0.10) 0%, rgba(6,11,22,0.92) 100%); backdrop-filter: blur(28px) saturate(185%); -webkit-backdrop-filter: blur(28px) saturate(185%); border-bottom: 1px solid rgba(255,255,255,0.20); color: #ffffff; }
 .siamsPpvTitle { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
@@ -1705,7 +1705,7 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
   .formBtnRow > *, .staffShell .catalogActions > * { width: 100%; }
   /* Modals + notification center fit 100vw */
   .staffShell .wfModal, .notice, .notifSheet { max-width: calc(100vw - 16px) !important; width: calc(100vw - 16px) !important; }
-  .staffShell .wfOverlay, .siamsPpvOverlay { padding: 0 !important; }
+  .staffShell .wfOverlay, .siamsPpvOverlay { padding: 24px 16px !important; }
   /* Document preview: toolbar wraps, frame fills viewport */
   .siamsPpvBar { padding: 8px 10px !important; row-gap: 6px; }
   .siamsPpvActions { width: 100%; justify-content: space-between; }

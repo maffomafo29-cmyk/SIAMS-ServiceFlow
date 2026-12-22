@@ -45,7 +45,7 @@ export type BrandedPdfData = {
 const DDMMYYYY = (iso: string | undefined): string => {
   if (!iso) return new Date().toLocaleDateString('en-GB');
   const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  if (m) return `\${m[3]}/\${m[2]}/\${m[1]}`;
   try { return new Date(iso).toLocaleDateString('en-GB'); } catch { return String(iso); }
 };
 
@@ -112,13 +112,10 @@ const computeTotals = (items: BrandedPdfItem[]) => {
 };
 
 /* ------------------------------------------------------------------ */
-/* Shared SVG assets (inline, contained, explicit width/height)        */
+/* Real SIAMS RB logo (inline base64, no fake SVGs)                    */
 /* ------------------------------------------------------------------ */
-// SIAMS RB emblem: navy circle with geometric mark, contained at 56x56
-const EMBLEM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56" role="img" aria-label="SIAMS RB emblem"><defs><radialGradient id="embGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#1e56a0"/><stop offset="100%" stop-color="#0f3d7a"/></radialGradient></defs><circle cx="28" cy="28" r="26" fill="url(#embGrad)" stroke="#ffffff" stroke-width="2"/><path d="M28 14c-3.2 0-6 1.3-8 3.3l-2 2c1.5 1.5 3.5 2.4 5.8 2.4s4.3-0.9 5.8-2.4l2-2c-2-2-4.8-3.3-8-3.3zM28 42c-3.2 0-6-1.3-8-3.3l-2-2c1.5-1.5 3.5-2.4 5.8-2.4s4.3 0.9 5.8 2.4l2 2c-2 2-4.8 3.3-8 3.3zM14 28c0-3.2 1.3-6 3.3-8l2-2c1.5 1.5 2.4 3.5 2.4 5.8s-0.9 4.3-2.4 5.8l-2 2c2-2 3.3-4.8 3.3-8zM42 28c0 3.2-1.3 6-3.3 8l2 2c-1.5-1.5-2.4-3.5-2.4-5.8s0.9-4.3 2.4-5.8l-2 2c2 2 3.3 4.8 3.3 8z" fill="#d4af37"/><text x="28" y="31" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">SIAMS</text><text x="28" y="43" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="#ffffff" text-anchor="middle">RB</text></svg>`;
-
-// Geometric cooling/trefoil watermark: contained 220x220, low opacity
-const WATERMARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220" role="img" aria-hidden="true"><defs><radialGradient id="wmGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#1e56a0" stop-opacity="0.05"/><stop offset="100%" stop-color="#1e56a0" stop-opacity="0"/></radialGradient></defs><circle cx="110" cy="110" r="100" fill="url(#wmGrad)"/><path d="M110 40c-15 0-28 6-38 16l-10-10c12-12 28-18 38-18s26 6 36 18l10-10c-10-10-23-16-38-16zM110 180c-15 0-28-6-38-16l-10 10c12 12 28 18 38 18s26-6 36-18l10 10c-10 10-23 16-38 16zM40 110c0-15 6-28 16-38l-10-10c-12-12-18-28-18-38s6-26 18-36l-10-10c-10 10-16 23-16 38zM180 110c0 15-6 28-16 38l10 10c12 12 18 28 18 38s-6 26-18 36l10 10c10-10 16-23 16-38z" fill="#d4af37" opacity="0.03"/></svg>`;
+// Real hosted SIAMS RB Engineering & Refrigeration logo from public/siams-logo.svg
+const LOGO_DATA_URI = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiBzaGFwZS1yZW5kZXJpbmc9Imdlb21ldHJpY1ByZWNpc2lvbiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImxvZ29HcmFkIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBiNWI5ZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxMjMwNGIiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImFjY2VudEdyYWQiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE2YTZhMCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwZTgxN2MiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJnbGFzc1NoYWRvdyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTQwJSI+CiAgICAgIDxmZUdhdXNzaWFuQmx1ciBpbj0iU291cmNlQWxwaGEiIHN0ZERldmlhdGlvbj0iOCIvPgogICAgICA8ZmVPZmZzZXQgZHg9IjAiIGR5PSI0IiByZXN1bHQ9Im9mZnNldGJsdXIiLz4KICAgICAgPGZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgICAgPGZlRnVuY0EgdHlwZT0ibGluZWFyIiBzbG9wZT0iMC4yNSIvPgogICAgICA8L2ZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgIDxmZU1lcmdlPgogICAgICAgIDxmZU1lcmdlTm9kZS8+CiAgICAgICAgPGZlTWVyZ2VOb2RlIGluPSJTb3VyY2VHcmFwaGljIi8+CiAgICAgIDwvZmVNZXJnZT4KICAgIDwvZmlsdGVyPgogIDwvZGVmcz4KICA8IS0tIEJhY2tncm91bmQgY2lyY2xlIC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iOTAiIGZpbGw9InVybCgjbG9nb0dyYWQpIi8+CiAgPCEtLSBPdXRlciBhY2NlbnQgcmluZyAtLT4KICA8Y2lyY2xlIGN4PSIxMDAiIGN5PSIxMDAiIHI9IjgyIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjYWNjZW50R3JhZCkiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBJbm5lciBjb2xkIGJsdWUgYWNjZW50IC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iNDUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2Utb3BhY2l0eT0iMC4zIi8+CiAgPCEtLSBSZWZyaWdlcmF0aW9uIHNub3dmbGFrZSAvIGNvb2xpbmcgc3ltYm9sIC0tPgogIDxwYXRoIGQ9Ik0gMTAwIDM1IEwgMTAwIDY1IE0gMTAwIDEzNSBMIDEwMCAxNjUgTSAzNSAxMDAgTCA2NSAxMDAgTSAxMzUgMTAwIEwgMTY1IDEwMCIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1vcGFjaXR5PSIwLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0gNzAgNzAgTCA5MCA5MCBNIDExMCA5MCBMIDEzMCA3MCBNIDcwIDEzMCBMIDkwIDExMCBNIDExMCAxMTAgTCAxMzAgMTMwIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLW9wYWNpdHk9IjAuMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBTSUFNUyB0ZXh0IC0tPgogIDx0ZXh0IHg9IjEwMCIgeT0iMTM1IiBmb250LWZhbWlseT0iJ0lCTSBQbGV4IFNhbnMnLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgbGV0dGVyLXNwYWNpbmc9IjAuMDhlbSI+U0lBTVM8L3RleHQ+CiAgPHRleHQgeD0iMTAwIiB5PSIxNTUiIGZvbnQtZmFtaWx5PSInSUJNIFBsZXggU2FucycsIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjEwIiBmb250LXdlaWdodD0iNTAwIiBmaWxsPSIjODdhMmI1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBsZXR0ZXItc3BhY2luZz0iMC4xMmVtIj5SQiBFTkdJTkVFUklORzwvdGV4dD4KICA8dGV4dCB4PSIxMDAiIHk9IjE3MCIgZm9udC1mYW1pbHk9IidJQk0gUGxleCBTYW5zJywgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTAiIGZvbnQtd2VpZ2h0PSI1MDAiIGZpbGw9IiM4N2EyYjUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGxldHRlci1zcGFjaW5nPSIwLjEyZW0iPlJFRlJJR0VSQVRJT048L3RleHQ+CiAgPCEtLSBGcm9zdCBhY2NlbnQgaGlnaGxpZ2h0IC0tPgogIDxjaXJjbGUgY3g9IjcwIiBjeT0iNzAiIHI9IjE4IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuMTUiLz4KPC9zdmc+Cg==';
 
 /* ------------------------------------------------------------------ */
 /* Build the formal A4 HTML document                                   */
@@ -148,8 +145,7 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   let itemRows = '';
   let itemNo = 1;
   for (const it of items) {
-    itemRows += `
-      <tr>
+    itemRows += `<tr>
         <td class="num">${itemNo++}</td>
         <td>${it.description}</td>
         ${!isInvoice ? `<td>${it.unit}</td>` : ''}
@@ -185,15 +181,15 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     </div>` : '';
 
   const signoffLeft = `
-    <div class="sigCol">
+    <div class="sigCol sigLeft">
       <div class="sigLabel">Prepared By:</div>
       <div class="sigName">${escHtml(preparerName)}</div>
       <div class="sigLine"></div>
     </div>`;
   const signoffRight = `
-    <div class="sigCol">
+    <div class="sigCol sigRight">
       <div class="sigLabel">Approved By:</div>
-      <div class="sigLine"></div>
+      <div class="sigLineLong"></div>
     </div>`;
 
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(d.refNo)} — SIAMS RB ${escHtml(d.title)}</title><style>
@@ -201,15 +197,15 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     html,body{width:210mm;height:297mm;background:#ffffff;color:#111827;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4}
     body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @page{size:A4 portrait;margin:0}
-    .doc{width:210mm;height:297mm;padding:12mm 14mm;background:#ffffff;color:#111827;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+    /* Center A4 sheet horizontally in preview */
+    .doc{width:210mm;height:297mm;padding:12mm 14mm;background:#ffffff;color:#111827;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;margin:0 auto}
     /* Header zone */
     .header{display:flex;align-items:flex-start;gap:12px;margin-bottom:4mm}
-    .emblem{width:56px;height:56px;flex-shrink:0}
+    .emblem{width:64px;height:64px;flex-shrink:0;object-fit:contain}
     .brand{display:flex;flex-direction:column;justify-content:center}
     .brand .firm{font-size:15px;font-weight:800;color:#111827;letter-spacing:.2px}
     .brand .tag{font-size:9px;color:#1e56a0;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-top:1mm}
-    .brand .reg{font-size:8px;color:#475569;margin-top:0.5mm;line-height:1.3}
-    /* Contact strip */
+    /* Contact strip (contact appears only here — not duplicated under tag) */
     .contactStrip{width:100%;border-top:1px solid #1e56a0;border-bottom:1px solid #1e56a0;padding:1.5mm 0;margin:2mm 0 4mm 0;font-size:8.5px;color:#111827;display:flex;justify-content:center;gap:4mm;flex-wrap:wrap}
     .contactStrip span{white-space:nowrap}
     .contactStrip .sep{color:#1e56a0;font-weight:700}
@@ -226,8 +222,8 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     table.itemTable td{border:1px solid #cbd5e1;padding:1mm 1mm;vertical-align:top;background:#ffffff}
     table.itemTable td.num{text-align:right}
     table.itemTable tr:nth-child(even) td{background:#f8fafc}
-    /* Totals */
-    table.totals{width:100%;border-collapse:collapse;margin-bottom:3mm;font-size:10.5px}
+    /* Totals — flush-right under TOTAL PRICE (K) column */
+    table.totals{margin-left:auto;width:44%;border-collapse:collapse;margin-bottom:3mm;font-size:10.5px}
     table.totals td{padding:0.8mm 1mm;border:1px solid #cbd5e1}
     table.totals th{background:#f1f5f9;font-weight:700;text-align:right;padding:0.8mm 1mm;border:1px solid #cbd5e1}
     table.totals .grandRow{font-weight:800;background:#eef2f7}
@@ -235,17 +231,20 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     /* Sign-off */
     .signoff{display:flex;justify-content:space-between;width:100%;margin-top:2mm}
     .sigCol{display:flex;flex-direction:column;gap:0.5mm;font-size:9.5px}
+    .sigLeft{flex:0 0 auto}
+    .sigRight{flex:1;align-items:flex-end}
     .sigLabel{color:#475569;font-weight:700}
-    .sigLine{border-top:1px solid #111827;height:1mm;margin-top:1mm}
+    .sigLine{border-top:1px solid #111827;height:1mm;margin-top:1mm;width:100%}
+    .sigLineLong{border-top:1px solid #111827;height:1mm;margin-top:1mm;width:100%}
     .sigName{color:#111827;font-weight:700}
     /* Bank details */
     .bankBlock{width:100%;border:1px solid #1e56a0;background:#f0f7ff;padding:2mm 3mm;margin-bottom:3mm;font-size:9.5px}
     .bankTitle{font-weight:800;color:#1e56a0;margin-bottom:1mm;text-transform:uppercase;letter-spacing:.5px}
     .bankRow{margin:0.4mm 0;color:#111827}
     .bankRow strong{color:#1e56a0}
-    /* Watermark */
-    .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:220px;height:220px;opacity:0.05;pointer-events:none;z-index:0;overflow:visible}
-    .watermark img{width:100%;height:100%;object-fit:contain;display:block}
+    /* Watermark — real logo, subtle, centered behind table */
+    .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:240px;height:auto;opacity:0.06;pointer-events:none;z-index:0}
+    .watermark img{width:100%;height:auto;object-fit:contain;display:block}
     .content{position:relative;z-index:1}
     /* Footer pinned to bottom */
     .footer{margin-top:auto;width:100%;border-top:2px solid #1e56a0;padding-top:2mm;font-size:9px;color:#111827;display:flex;flex-direction:column;gap:1mm;align-items:center}
@@ -256,13 +255,12 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     .footer .payee{font-size:8.5px;color:#475569;margin-top:0.5mm}
     @media print{body{background:#ffffff} .doc{margin:0;padding:12mm 14mm;box-sizing:border-box;border:none;box-shadow:none;border-radius:0;max-width:none;overflow:visible}}
     @media screen{.doc{border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,0.12)}}
-  </style></head><body><div class="doc"><div class="watermark"><img src="data:image/svg+xml;base64,${btoa(WATERMARK_SVG)}" alt="watermark"></div><div class="content">
+  </style></head><body><div class="doc"><div class="watermark"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiBzaGFwZS1yZW5kZXJpbmc9Imdlb21ldHJpY1ByZWNpc2lvbiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImxvZ29HcmFkIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBiNWI5ZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxMjMwNGIiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImFjY2VudEdyYWQiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE2YTZhMCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwZTgxN2MiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJnbGFzc1NoYWRvdyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTQwJSI+CiAgICAgIDxmZUdhdXNzaWFuQmx1ciBpbj0iU291cmNlQWxwaGEiIHN0ZERldmlhdGlvbj0iOCIvPgogICAgICA8ZmVPZmZzZXQgZHg9IjAiIGR5PSI0IiByZXN1bHQ9Im9mZnNldGJsdXIiLz4KICAgICAgPGZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgICAgPGZlRnVuY0EgdHlwZT0ibGluZWFyIiBzbG9wZT0iMC4yNSIvPgogICAgICA8L2ZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgIDxmZU1lcmdlPgogICAgICAgIDxmZU1lcmdlTm9kZS8+CiAgICAgICAgPGZlTWVyZ2VOb2RlIGluPSJTb3VyY2VHcmFwaGljIi8+CiAgICAgIDwvZmVNZXJnZT4KICAgIDwvZmlsdGVyPgogIDwvZGVmcz4KICA8IS0tIEJhY2tncm91bmQgY2lyY2xlIC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iOTAiIGZpbGw9InVybCgjbG9nb0dyYWQpIi8+CiAgPCEtLSBPdXRlciBhY2NlbnQgcmluZyAtLT4KICA8Y2lyY2xlIGN4PSIxMDAiIGN5PSIxMDAiIHI9IjgyIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjYWNjZW50R3JhZCkiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBJbm5lciBjb2xkIGJsdWUgYWNjZW50IC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iNDUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2Utb3BhY2l0eT0iMC4zIi8+CiAgPCEtLSBSZWZyaWdlcmF0aW9uIHNub3dmbGFrZSAvIGNvb2xpbmcgc3ltYm9sIC0tPgogIDxwYXRoIGQ9Ik0gMTAwIDM1IEwgMTAwIDY1IE0gMTAwIDEzNSBMIDEwMCAxNjUgTSAzNSAxMDAgTCA2NSAxMDAgTSAxMzUgMTAwIEwgMTY1IDEwMCIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1vcGFjaXR5PSIwLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0gNzAgNzAgTCA5MCA5MCBNIDExMCA5MCBMIDEzMCA3MCBNIDcwIDEzMCBMIDkwIDExMCBNIDExMCAxMTAgTCAxMzAgMTMwIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLW9wYWNpdHk9IjAuMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBTSUFNUyB0ZXh0IC0tPgogIDx0ZXh0IHg9IjEwMCIgeT0iMTM1IiBmb250LWZhbWlseT0iJ0lCTSBQbGV4IFNhbnMnLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgbGV0dGVyLXNwYWNpbmc9IjAuMDhlbSI+U0lBTVM8L3RleHQ+CiAgPHRleHQgeD0iMTAwIiB5PSIxNTUiIGZvbnQtZmFtaWx5PSInSUJNIFBsZXggU2FucycsIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjEwIiBmb250LXdlaWdodD0iNTAwIiBmaWxsPSIjODdhMmI1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBsZXR0ZXItc3BhY2luZz0iMC4xMmVtIj5SQiBFTkdJTkVFUklORzwvdGV4dD4KICA8dGV4dCB4PSIxMDAiIHk9IjE3MCIgZm9udC1mYW1pbHk9IidJQk0gUGxleCBTYW5zJywgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTAiIGZvbnQtd2VpZ2h0PSI1MDAiIGZpbGw9IiM4N2EyYjUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGxldHRlci1zcGFjaW5nPSIwLjEyZW0iPlJFRlJJR0VSQVRJT048L3RleHQ+CiAgPCEtLSBGcm9zdCBhY2NlbnQgaGlnaGxpZ2h0IC0tPgogIDxjaXJjbGUgY3g9IjcwIiBjeT0iNzAiIHI9IjE4IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuMTUiLz4KPC9zdmc+Cg==" alt="watermark"></div><div class="content">
     <div class="header">
-      <img class="emblem" src="data:image/svg+xml;base64,${btoa(EMBLEM_SVG)}" alt="SIAMS RB emblem">
+      <img class="emblem" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiBzaGFwZS1yZW5kZXJpbmc9Imdlb21ldHJpY1ByZWNpc2lvbiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImxvZ29HcmFkIiB4MT0iMCUiIHkxPSIwJSIgeDI9IjEwMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBiNWI5ZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMxMjMwNGIiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImFjY2VudEdyYWQiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMCUiIHkyPSIxMDAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzE2YTZhMCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwZTgxN2MiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJnbGFzc1NoYWRvdyIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTQwJSI+CiAgICAgIDxmZUdhdXNzaWFuQmx1ciBpbj0iU291cmNlQWxwaGEiIHN0ZERldmlhdGlvbj0iOCIvPgogICAgICA8ZmVPZmZzZXQgZHg9IjAiIGR5PSI0IiByZXN1bHQ9Im9mZnNldGJsdXIiLz4KICAgICAgPGZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgICAgPGZlRnVuY0EgdHlwZT0ibGluZWFyIiBzbG9wZT0iMC4yNSIvPgogICAgICA8L2ZlQ29tcG9uZW50VHJhbnNmZXI+CiAgICAgIDxmZU1lcmdlPgogICAgICAgIDxmZU1lcmdlTm9kZS8+CiAgICAgICAgPGZlTWVyZ2VOb2RlIGluPSJTb3VyY2VHcmFwaGljIi8+CiAgICAgIDwvZmVNZXJnZT4KICAgIDwvZmlsdGVyPgogIDwvZGVmcz4KICA8IS0tIEJhY2tncm91bmQgY2lyY2xlIC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iOTAiIGZpbGw9InVybCgjbG9nb0dyYWQpIi8+CiAgPCEtLSBPdXRlciBhY2NlbnQgcmluZyAtLT4KICA8Y2lyY2xlIGN4PSIxMDAiIGN5PSIxMDAiIHI9IjgyIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjYWNjZW50R3JhZCkiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBJbm5lciBjb2xkIGJsdWUgYWNjZW50IC0tPgogIDxjaXJjbGUgY3g9IjEwMCIgY3k9IjEwMCIgcj0iNDUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZmZmZiIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2Utb3BhY2l0eT0iMC4zIi8+CiAgPCEtLSBSZWZyaWdlcmF0aW9uIHNub3dmbGFrZSAvIGNvb2xpbmcgc3ltYm9sIC0tPgogIDxwYXRoIGQ9Ik0gMTAwIDM1IEwgMTAwIDY1IE0gMTAwIDEzNSBMIDEwMCAxNjUgTSAzNSAxMDAgTCA2NSAxMDAgTSAxMzUgMTAwIEwgMTY1IDEwMCIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1vcGFjaXR5PSIwLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik0gNzAgNzAgTCA5MCA5MCBNIDExMCA5MCBMIDEzMCA3MCBNIDcwIDEzMCBMIDkwIDExMCBNIDExMCAxMTAgTCAxMzAgMTMwIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLW9wYWNpdHk9IjAuMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSBTSUFNUyB0ZXh0IC0tPgogIDx0ZXh0IHg9IjEwMCIgeT0iMTM1IiBmb250LWZhbWlseT0iJ0lCTSBQbGV4IFNhbnMnLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNiIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgbGV0dGVyLXNwYWNpbmc9IjAuMDhlbSI+U0lBTVM8L3RleHQ+CiAgPHRleHQgeD0iMTAwIiB5PSIxNTUiIGZvbnQtZmFtaWx5PSInSUJNIFBsZXggU2FucycsIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjEwIiBmb250LXdlaWdodD0iNTAwIiBmaWxsPSIjODdhMmI1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBsZXR0ZXItc3BhY2luZz0iMC4xMmVtIj5SQiBFTkdJTkVFUklORzwvdGV4dD4KICA8dGV4dCB4PSIxMDAiIHk9IjE3MCIgZm9udC1mYW1pbHk9IidJQk0gUGxleCBTYW5zJywgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTAiIGZvbnQtd2VpZ2h0PSI1MDAiIGZpbGw9IiM4N2EyYjUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGxldHRlci1zcGFjaW5nPSIwLjEyZW0iPlJFRlJJR0VSQVRJT048L3RleHQ+CiAgPCEtLSBGcm9zdCBhY2NlbnQgaGlnaGxpZ2h0IC0tPgogIDxjaXJjbGUgY3g9IjcwIiBjeT0iNzAiIHI9IjE4IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuMTUiLz4KPC9zdmc+Cg==" alt="SIAMS RB logo">
       <div class="brand">
         <div class="firm">SIAMS RB ENGINEERING &amp; REFRIGERATION LIMITED</div>
         <div class="tag">REFRIGERATION · AIR CONDITIONING · CONSTRUCTION · ELECTRICAL.</div>
-        <div class="reg">Along Great East Rd, Lusaka · siamsrb@outlook.com · Tel: +260 977 778 465</div>
       </div>
     </div>
     <div class="contactStrip">

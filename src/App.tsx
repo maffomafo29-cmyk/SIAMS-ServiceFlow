@@ -1698,7 +1698,7 @@ function StaffPage() {
           {nav.map(item => (
             <button key={item.name} onClick={() => { setTab(item.name); setNavOpen(false); }} style={{
               width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-              padding: 10, borderRadius: 12, border: 'none',
+              padding: 10, borderRadius: 12,
               background: tab === item.name ? 'rgba(45, 109, 170, 0.35)' : 'rgba(255, 255, 255, 0.04)',
               border: tab === item.name ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid transparent',
               color: '#ffffff',

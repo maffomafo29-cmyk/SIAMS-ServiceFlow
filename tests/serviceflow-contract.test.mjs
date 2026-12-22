@@ -319,9 +319,9 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('Location: Along Great East Rd, Lusaka'), 'location must appear');
     assert.ok(src.includes('siamsrb@outlook.com'), 'email must appear');
     assert.ok(src.includes('+260 977 778 465'), 'tel must appear');
-    assert.ok(src.includes('width:56px;height:56px'), 'logo must be contained at 56x56px');
-    assert.ok(src.includes('width:220px;height:220px'), 'watermark must be contained at 220x220px');
-    assert.ok(src.includes('opacity:0.05'), 'watermark must be subtle');
+    assert.ok(src.includes('width:64px;height:64px'), 'logo must be contained at 64x64px');
+    assert.ok(src.includes('width:240px'), 'watermark must be 240px wide');
+    assert.ok(src.includes('opacity:0.06'), 'watermark must be subtle');
   });
 
   it('PDF footer: brand strip + Customer Satisfaction + payee line pinned to bottom', () => {
