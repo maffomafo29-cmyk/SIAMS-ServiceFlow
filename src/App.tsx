@@ -1233,7 +1233,7 @@ function StaffPage() {
     const t = calcItemsTotals(items);
     let digits = String(useInv.customer_contact || '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '260' + digits.slice(1);
-    const msg = `SIAMS RB Engineering & Refrigeration\nInvoice ${useInv.invoice_number || ''} (${useInv.status || 'Sent'})\nClient: ${useInv.customer_name || ''}\nWork Order: ${useInv.wo_number || '—'}\n\n${itemsSummaryText(items)}\nSubtotal: ${fmtK(t.subtotal)}\nVAT (16%): ${fmtK(t.vat)}\nTOTAL: ${fmtK(t.total)}\n\nPayment details on the attached SIAMS RB invoice PDF. Thank you.`;
+    const msg = `*SIAMS RB Engineering & Refrigeration Ltd*\n\n*Invoice:* ${useInv.invoice_number || ''} (${useInv.status || 'Sent'})\n*Client:* ${useInv.customer_name || ''}\n*Work Order:* ${useInv.wo_number || '—'}\n\n${itemsSummaryText(items)}\nSubtotal: ${fmtK(t.subtotal)}\nVAT (16%): ${fmtK(t.vat)}\n*Total:* ${fmtK(t.total)}\n\nView or download your document in the client portal: https://siamsrb-serviceflow.vercel.app/clients\n\nPayment details on the attached SIAMS RB invoice PDF. Thank you. - SIAMS RB Engineering & Refrigeration Ltd`;
     window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(msg), '_blank');
   };
   const sendInvoiceEmail = async (inv: any, items: any[]) => {

@@ -308,7 +308,13 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('Invoice No:'), 'invoice must show Invoice No');
     assert.ok(src.includes('<strong>Invoice No:</strong> <strong class="refNoVal">'), 'Invoice No value red bold, label dark');
     assert.ok(src.includes('TPIN:') && src.includes('2773992372'), 'invoice must show company TPIN 2773992372');
-    assert.ok(src.includes('ZANACO'), 'invoice must show ZANACO bank');
+    assert.ok(src.includes('ZANACO'));
+    assert.ok(!src.includes('&#9993;'), 'no email/envelope icon next to WhatsApp share');
+    assert.ok(src.includes('fill="#25D366"') && src.includes('width="18" height="18"'), 'official green WhatsApp logo 18px in preview modal');
+    assert.ok(src.includes('*SIAMS RB Engineering & Refrigeration Ltd*'), 'rich WhatsApp message: company header');
+    assert.ok(src.includes("'*' + docLabel + ':* '"), 'rich WhatsApp message: doc type + number');
+    assert.ok(src.includes('*Client:* ') && src.includes('*Date:* ') && src.includes('*Total:* '), 'rich WhatsApp message: client, date, total');
+    assert.ok(src.includes('wa.me/?text=') && src.includes('https://siamsrb-serviceflow.vercel.app/clients'), 'WhatsApp message includes client portal link');
     assert.ok(src.includes('Cairo Rd Business Centre'), 'invoice must show ZANACO branch');
     assert.ok(src.includes('5832541300161'), 'invoice must show ZANACO account number');
     assert.ok(src.includes('BANK DETAILS:'), 'invoice must show bank details block');
