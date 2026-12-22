@@ -203,8 +203,8 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     : `<div class="metaRow"><strong>To:</strong> ${escHtml(clientName)}</div>${attention ? `<div class="metaRow"><strong>Attention:</strong> ${escHtml(attention)}</div>` : ''}`;
 
   const metadataRight = isInvoice
-    ? `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Invoice No:</strong> <strong>${escHtml(d.refNo)}</strong></div><div class="metaRow"><strong>TPIN:</strong> 2773992372</div>`
-    : `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Quote No:</strong> <strong>${escHtml(d.refNo)}</strong></div>`;
+    ? `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Invoice No:</strong> <strong class="refNoVal">${escHtml(d.refNo)}</strong></div><div class="metaRow"><strong>TPIN:</strong> 2773992372</div>`
+    : `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Quote No:</strong> <strong class="refNoVal">${escHtml(d.refNo)}</strong></div>`;
 
   const bankBlock = isInvoice ? `
     <div class="bankBlock">
@@ -255,6 +255,7 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     .metaCol{display:flex;flex-direction:column;gap:0.8mm;font-size:12.5px}
     .metaCol strong{color:#111827}
     .metaRight{text-align:right}
+    .refNoVal{color:#dc2626;font-weight:700}
     /* Table */
     table.itemTable{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:2.5mm}
     table.itemTable th{background:#1e56a0;color:#ffffff;font-weight:800;text-align:left;padding:8px 10px;border:1px solid #1e56a0;font-size:11.5px}

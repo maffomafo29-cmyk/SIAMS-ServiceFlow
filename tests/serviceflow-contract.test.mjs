@@ -290,6 +290,8 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('SUB TOTAL'), 'quotation must show SUB TOTAL');
     assert.ok(src.includes('GRAND TOTAL'), 'quotation must show GRAND TOTAL');
     assert.ok(src.includes('Quote No:'), 'quotation must show Quote No');
+    assert.ok(src.includes('class="refNoVal"') && src.includes('.refNoVal{color:#dc2626;font-weight:700}'), 'Quote/Invoice No value must be bold red #dc2626');
+    assert.ok(src.includes('<strong>Quote No:</strong>'), 'Quote No label stays dark, value alone styled');
     assert.ok(src.includes('Attention:'), 'quotation may show Attention field');
     assert.ok(src.includes('Prepared By:'), 'quotation must show Prepared By');
     assert.ok(src.includes('Approved By:'), 'quotation must show Approved By');
@@ -304,6 +306,7 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('TOTAL PRICE (K)'), 'invoice table must have TOTAL PRICE column');
     assert.ok(src.includes('TOTAL AMOUNT DUE'), 'invoice must show TOTAL AMOUNT DUE');
     assert.ok(src.includes('Invoice No:'), 'invoice must show Invoice No');
+    assert.ok(src.includes('<strong>Invoice No:</strong> <strong class="refNoVal">'), 'Invoice No value red bold, label dark');
     assert.ok(src.includes('TPIN:') && src.includes('2773992372'), 'invoice must show company TPIN 2773992372');
     assert.ok(src.includes('ZANACO'), 'invoice must show ZANACO bank');
     assert.ok(src.includes('Cairo Rd Business Centre'), 'invoice must show ZANACO branch');
