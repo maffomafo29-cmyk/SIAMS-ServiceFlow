@@ -1,5 +1,5 @@
-/* SIAMS RB Service Worker — Web Push notifications + asset cache v6 (cold-room backdrop) */
-const CACHE_NAME = 'siams-sf-v6';
+/* SIAMS RB Service Worker — Web Push notifications + asset cache v15 (restored pre-chalala baseline) */
+const CACHE_NAME = 'siams-sf-v15';
 const ASSETS = ['/', '/sf-coldroom.jpg', '/sf-hvac.jpg', '/sf-repair.jpg', '/siams-logo.png', '/notification-icon-192.png', '/badge-96.png'];
 
 self.addEventListener('install', (event) => {
