@@ -50,9 +50,31 @@ export type BrandedPdfData = {
 
 const DDMMYYYY = (iso: string | undefined): string => {
   if (!iso) return new Date().toLocaleDateString('en-GB');
-  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `\${m[3]}/\${m[2]}/\${m[1]}`;
-  try { return new Date(iso).toLocaleDateString('en-GB'); } catch { return String(iso); }
+  const s = String(iso).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  // "14 Dec, 12:53" / "14 Dec 2026" / "Dec 14, 2026" — month-name formats.
+  // V8 mis-parses year-less strings like "14 Dec, 12:53" as year 2001, so a
+  // 4-digit year is required before new Date() is trusted.
+  const MON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const dm = s.match(new RegExp('(\\d{1,2})\\s+([A-Za-z]{3,9})\\b,?\\s*(\\d{4})?')) ||
+             s.match(new RegExp('([A-Za-z]{3,9})\\b\\s+(\\d{1,2})\\b,?\\s*(\\d{4})?'));
+  if (dm) {
+    const firstIsMonth = isNaN(Number(dm[1]));
+    const day = firstIsMonth ? Number(dm[2]) : Number(dm[1]);
+    const monName = (firstIsMonth ? dm[1] : dm[2]).slice(0, 3).toLowerCase();
+    const mon = MON.indexOf(monName);
+    const year = dm[3] ? Number(dm[3]) : new Date().getFullYear();
+    if (day >= 1 && day <= 31 && mon >= 0) {
+      const dd = String(day).padStart(2, '0');
+      const mm = String(mon + 1).padStart(2, '0');
+      return `${dd}/${mm}/${year}`;
+    }
+  }
+  if (/\d{4}/.test(s)) {
+    try { return new Date(s).toLocaleDateString('en-GB'); } catch { return s; }
+  }
+  return s;
 };
 
 /* ------------------------------------------------------------------ */
