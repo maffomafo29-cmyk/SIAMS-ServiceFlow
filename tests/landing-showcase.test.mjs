@@ -34,6 +34,6 @@ test('3-card tinted glass showcase below Quick Enquiry', () => {
   assert.ok(show > formEnd && show < account, 'showcase sits below enquiry card, above account card');
 });
 
-test('SW bumped to v15', () => {
-  assert.ok(sw.includes('v15'), 'sw v6 marker');
+test('SW bumped to v17', () => {
+  assert.ok(sw.includes('v17'), 'sw v6 marker');
 });

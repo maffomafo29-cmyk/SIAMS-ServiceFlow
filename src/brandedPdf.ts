@@ -140,6 +140,7 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   const clientTpin = realVal(d.clientTpin);
   const attention = realVal(d.attention);
   const preparerName = realVal(d.preparerName) || 'SIAMS RB Staff';
+  const vatRow = vat > 0 ? `<tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr>` : '';
 
   // Build line-item rows
   let itemRows = '';
@@ -161,7 +162,6 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
 
   const num = (s: any) => { const n = parseFloat(String(s ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
 
-  const vatRow = vat > 0 ? `<tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr>` : '';
   const totalLabel = isInvoice ? 'TOTAL AMOUNT DUE' : 'GRAND TOTAL';
   const totalValue = money(grand);
 
@@ -510,7 +510,7 @@ export function openDocumentPreview(d: BrandedPdfData) {
   closeBtn.type = 'button';
   closeBtn.className = 'siamsPpvBtn siamsPpvBtnClose';
   closeBtn.setAttribute('aria-label', 'Close document preview');
-  closeBtn.textContent = '\\u00d7';
+  closeBtn.textContent = '×';
 
   actions.appendChild(exportBtn);
   actions.appendChild(printBtn);
