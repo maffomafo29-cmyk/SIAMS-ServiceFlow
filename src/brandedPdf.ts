@@ -142,6 +142,8 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   const preparerName = realVal(d.preparerName) || 'SIAMS RB Staff';
   const vatRow = vat > 0 ? `<tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr>` : '';
 
+  const num = (s: any) => { const n = parseFloat(String(s ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
+
   // Build line-item rows
   let itemRows = '';
   let itemNo = 1;
@@ -159,8 +161,6 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   if (!itemRows) {
     itemRows = `<tr><td colspan="${isInvoice ? 5 : 6}" class="empty">No line items</td></tr>`;
   }
-
-  const num = (s: any) => { const n = parseFloat(String(s ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
 
   const totalLabel = isInvoice ? 'TOTAL AMOUNT DUE' : 'GRAND TOTAL';
   const totalValue = money(grand);
