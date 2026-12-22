@@ -324,7 +324,7 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok((src.match(/data:image\/png;base64,/g) || []).length >= 2, 'real logo used for header emblem AND watermark (alpha-baked, no CSS opacity needed)');
   });
 
-  it('PDF footer: brand strip + Customer Satisfaction + payee line pinned to bottom', () => {
+  it('PDF footer: OUR BRANDS & PARTNERS strip + payee line pinned to bottom', () => {
     const src = pdfSrc();
     assert.ok(src.includes('alt="SIAMS RB"'), 'footer must show real SIAMS RB partner logo');
     assert.ok(src.includes('alt="IQ"'), 'footer must show real IQ partner logo');
@@ -333,8 +333,11 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok(src.includes('alt="Alliance Air"'), 'footer must show real Alliance Air partner logo');
     assert.ok(src.includes('alt="Jet-Air"'), 'footer must show real Jet-Air partner logo');
     assert.ok(src.includes('alt="Samsung"'), 'footer must show real Samsung partner logo');
-    assert.ok((src.match(/class="plogo/g) || []).length === 7, 'exactly 7 real partner logos, no invented SVGs');
-    assert.ok(src.includes('Customer Satisfaction is our first Priority'), 'footer must show satisfaction line');
+    assert.ok((src.match(/class="plogo/g) || []).length === 6, '6 partner logos in strip (SIAMS pyramid moved to header right)');
+    assert.ok((src.match(/class="emblemRight/g) || []).length === 1, 'black SIAMS pyramid emblem on header right');
+    assert.ok(src.includes('OUR BRANDS &amp; PARTNERS:'), 'footer label OUR BRANDS & PARTNERS:');
+    assert.ok(src.includes('min-height:295mm;height:auto'), 'true 1-page A4 fit (no fixed 297mm body height)');
+    
     assert.ok(src.includes('All Payment Should be made in favor of SIAMS RB ENGINEERING &amp; REFRIGERATION LTD'), 'footer must show payee line');
     assert.ok(src.includes('@page{size:A4 portrait;margin:0}'), 'print must use full A4 with zero margin');
     assert.ok(src.includes('margin-top:auto'), 'footer must be pinned to bottom');
