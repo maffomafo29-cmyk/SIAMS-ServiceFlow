@@ -1,9 +1,10 @@
-export const escHtml = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-// A value counts as real only when non-empty and not a placeholder dash/TBC.
+export const escHtml = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');
+
 export const realVal = (v: any) => {
   const t = String(v ?? '').trim();
   return t && t !== '—' && t !== '-' && !/^tbc$/i.test(t) ? t : '';
 };
+
 const money = (n: number) => 'K ' + (Math.round(n * 100) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export type BrandedPdfItem = {
@@ -34,9 +35,271 @@ export type BrandedPdfData = {
   lines?: string[];
   items?: BrandedPdfItem[];
   generatedAt?: string;
+  // Quotation / Invoice specific fields
+  attention?: string;
+  clientTpin?: string;
+  docDate?: string;
+  preparerName?: string;
 };
 
+const DDMMYYYY = (iso: string | undefined): string => {
+  if (!iso) return new Date().toLocaleDateString('en-GB');
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  try { return new Date(iso).toLocaleDateString('en-GB'); } catch { return String(iso); }
+};
+
+/* ------------------------------------------------------------------ */
+/* Line-item normalization: structured JSON + legacy pipe-delimited   */
+/* "Supply & install 18000 BTU split AC | each | 2 | K8500 | K17000" */
+/* ------------------------------------------------------------------ */
+const parseLineItem = (raw: any): BrandedPdfItem | null => {
+  if (!raw) return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    const it = raw as BrandedPdfItem;
+    if (!realVal(it.description)) return null;
+    return {
+      description: escHtml(it.description),
+      unit: realVal(it.unit) ? escHtml(it.unit) : '—',
+      qty: realVal(it.quantity ?? it.qty ?? '1') || '1',
+      unitPrice: realVal(it.unitPrice ?? it.unit_price ?? it.price) || '0.00',
+      total: realVal(it.total ?? it.line_total ?? it.amount) || '0.00',
+    };
+  }
+  if (typeof raw === 'string') {
+    const parts = raw.split('|').map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) return null;
+    const desc = parts[0];
+    const rest = parts.slice(1);
+    let unit = '—', qty = '1', unitPrice = '0.00', total = '0.00';
+    if (rest.length >= 4) {
+      unit = rest[0]; qty = rest[1]; unitPrice = rest[2].replace(/^K\s*/i, ''); total = rest[3].replace(/^K\s*/i, '');
+    } else if (rest.length === 3) {
+      qty = rest[0]; unitPrice = rest[1].replace(/^K\s*/i, ''); total = rest[2].replace(/^K\s*/i, '');
+    } else if (rest.length === 2) {
+      qty = rest[0]; unitPrice = rest[1].replace(/^K\s*/i, ''); total = (Number(qty) * Number(unitPrice)).toFixed(2);
+    } else if (rest.length === 1) {
+      unitPrice = rest[0].replace(/^K\s*/i, '');
+    }
+    return { description: escHtml(desc), unit, qty, unitPrice, total };
+  }
+  return null;
+};
+
+const normalizeItems = (items: any[] = []): BrandedPdfItem[] => {
+  const out: BrandedPdfItem[] = [];
+  for (const it of items) {
+    const p = parseLineItem(it);
+    if (p) out.push(p);
+  }
+  return out;
+};
+
+const computeTotals = (items: BrandedPdfItem[]) => {
+  const num = (s: string | number | undefined) => {
+    const n = parseFloat(String(s ?? '').replace(/[^0-9.-]/g, ''));
+    return isNaN(n) ? 0 : n;
+  };
+  let sub = 0;
+  for (const it of items) {
+    const t = num(it.total);
+    if (t > 0) { sub += t; }
+    else { sub += num(it.qty) * num(it.unitPrice); }
+  }
+  const vat = Math.round(sub * 0.16 * 100) / 100;
+  const grand = sub + vat;
+  return { sub, vat, grand };
+};
+
+/* ------------------------------------------------------------------ */
+/* Shared SVG assets (inline, contained, explicit width/height)        */
+/* ------------------------------------------------------------------ */
+// SIAMS RB emblem: navy circle with geometric mark, contained at 56x56
+const EMBLEM_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56" role="img" aria-label="SIAMS RB emblem"><defs><radialGradient id="embGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#1e56a0"/><stop offset="100%" stop-color="#0f3d7a"/></radialGradient></defs><circle cx="28" cy="28" r="26" fill="url(#embGrad)" stroke="#ffffff" stroke-width="2"/><path d="M28 14c-3.2 0-6 1.3-8 3.3l-2 2c1.5 1.5 3.5 2.4 5.8 2.4s4.3-0.9 5.8-2.4l2-2c-2-2-4.8-3.3-8-3.3zM28 42c-3.2 0-6-1.3-8-3.3l-2-2c1.5-1.5 3.5-2.4 5.8-2.4s4.3 0.9 5.8 2.4l2 2c-2 2-4.8 3.3-8 3.3zM14 28c0-3.2 1.3-6 3.3-8l2-2c1.5 1.5 2.4 3.5 2.4 5.8s-0.9 4.3-2.4 5.8l-2 2c2-2 3.3-4.8 3.3-8zM42 28c0 3.2-1.3 6-3.3 8l2 2c-1.5-1.5-2.4-3.5-2.4-5.8s0.9-4.3 2.4-5.8l-2 2c2 2 3.3 4.8 3.3 8z" fill="#d4af37"/><text x="28" y="31" font-family="Arial,Helvetica,sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">SIAMS</text><text x="28" y="43" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="#ffffff" text-anchor="middle">RB</text></svg>`;
+
+// Geometric cooling/trefoil watermark: contained 220x220, low opacity
+const WATERMARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220" role="img" aria-hidden="true"><defs><radialGradient id="wmGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#1e56a0" stop-opacity="0.05"/><stop offset="100%" stop-color="#1e56a0" stop-opacity="0"/></radialGradient></defs><circle cx="110" cy="110" r="100" fill="url(#wmGrad)"/><path d="M110 40c-15 0-28 6-38 16l-10-10c12-12 28-18 38-18s26 6 36 18l10-10c-10-10-23-16-38-16zM110 180c-15 0-28-6-38-16l-10 10c12 12 28 18 38 18s26-6 36-18l10 10c-10 10-23 16-38 16zM40 110c0-15 6-28 16-38l-10-10c-12-12-18-28-18-38s6-26 18-36l-10-10c-10 10-16 23-16 38zM180 110c0 15-6 28-16 38l10 10c12 12 18 28 18 38s-6 26-18 36l10 10c10-10 16-23 16-38z" fill="#d4af37" opacity="0.03"/></svg>`;
+
+/* ------------------------------------------------------------------ */
+/* Build the formal A4 HTML document                                   */
+/* ------------------------------------------------------------------ */
 export function buildBrandedPdfHtml(d: BrandedPdfData): string {
+  const isInvoice = String(d.docType || d.title || '').toLowerCase().includes('invoice');
+  const isQuotation = String(d.docType || d.title || '').toLowerCase().includes('quotation');
+
+  // For non-quotation/invoice docs, fall back to the original generic layout
+  if (!isInvoice && !isQuotation) {
+    return buildGenericPdfHtml(d);
+  }
+
+  const items = normalizeItems(d.items);
+  const { sub, vat, grand } = computeTotals(items);
+
+  const docDate = DDMMYYYY(d.docDate || d.created);
+  const clientName = realVal(d.client) || 'Client';
+  const clientTpin = realVal(d.clientTpin);
+  const attention = realVal(d.attention);
+  const preparerName = realVal(d.preparerName) || 'SIAMS RB Staff';
+
+  // Build line-item rows
+  let itemRows = '';
+  let itemNo = 1;
+  for (const it of items) {
+    itemRows += `
+      <tr>
+        <td class="num">${itemNo++}</td>
+        <td>${it.description}</td>
+        ${!isInvoice ? `<td>${it.unit}</td>` : ''}
+        <td class="num">${it.qty}</td>
+        <td class="num">${money(num(it.unitPrice))}</td>
+        <td class="num">${money(num(it.total))}</td>
+      </tr>`;
+  }
+  if (!itemRows) {
+    itemRows = `<tr><td colspan="${isInvoice ? 5 : 6}" class="empty">No line items</td></tr>`;
+  }
+
+  const num = (s: any) => { const n = parseFloat(String(s ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? 0 : n; };
+
+  const vatRow = vat > 0 ? `<tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr>` : '';
+  const totalLabel = isInvoice ? 'TOTAL AMOUNT DUE' : 'GRAND TOTAL';
+  const totalValue = money(grand);
+
+  const metadataLeft = isInvoice
+    ? `<div class="metaRow"><strong>To:</strong> ${escHtml(clientName)}</div>${clientTpin ? `<div class="metaRow"><strong>TPIN:</strong> ${escHtml(clientTpin)}</div>` : ''}`
+    : `<div class="metaRow"><strong>To:</strong> ${escHtml(clientName)}</div>${attention ? `<div class="metaRow"><strong>Attention:</strong> ${escHtml(attention)}</div>` : ''}`;
+
+  const metadataRight = isInvoice
+    ? `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Invoice No:</strong> <strong>${escHtml(d.refNo)}</strong></div><div class="metaRow"><strong>TPIN:</strong> 2773992372</div>`
+    : `<div class="metaRow"><strong>Date:</strong> ${escHtml(docDate)}</div><div class="metaRow"><strong>Quote No:</strong> <strong>${escHtml(d.refNo)}</strong></div>`;
+
+  const bankBlock = isInvoice ? `
+    <div class="bankBlock">
+      <div class="bankTitle">BANK DETAILS:</div>
+      <div class="bankRow"><strong>BANK NAME:</strong> ZANACO</div>
+      <div class="bankRow"><strong>BRANCH:</strong> Cairo Rd Business Centre</div>
+      <div class="bankRow"><strong>ACCOUNT NAME:</strong> SIAMS RB ENGINEERING AND REFRIGERATION LTD</div>
+      <div class="bankRow"><strong>ACCOUNT NUMBER:</strong> 5832541300161</div>
+      <div class="bankRow"><strong>SORT CODE:</strong> 010002</div>
+      <div class="bankRow"><strong>SWIFT CODE:</strong> ZNCOZMLU</div>
+    </div>` : '';
+
+  const signoffLeft = `
+    <div class="sigCol">
+      <div class="sigLabel">Prepared By:</div>
+      <div class="sigName">${escHtml(preparerName)}</div>
+      <div class="sigLine"></div>
+    </div>`;
+  const signoffRight = `
+    <div class="sigCol">
+      <div class="sigLabel">Approved By:</div>
+      <div class="sigLine"></div>
+    </div>`;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(d.refNo)} — SIAMS RB ${escHtml(d.title)}</title><style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{width:210mm;height:297mm;background:#ffffff;color:#111827;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4}
+    body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    @page{size:A4 portrait;margin:0}
+    .doc{width:210mm;height:297mm;padding:12mm 14mm;background:#ffffff;color:#111827;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+    /* Header zone */
+    .header{display:flex;align-items:flex-start;gap:12px;margin-bottom:4mm}
+    .emblem{width:56px;height:56px;flex-shrink:0}
+    .brand{display:flex;flex-direction:column;justify-content:center}
+    .brand .firm{font-size:15px;font-weight:800;color:#111827;letter-spacing:.2px}
+    .brand .tag{font-size:9px;color:#1e56a0;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-top:1mm}
+    .brand .reg{font-size:8px;color:#475569;margin-top:0.5mm;line-height:1.3}
+    /* Contact strip */
+    .contactStrip{width:100%;border-top:1px solid #1e56a0;border-bottom:1px solid #1e56a0;padding:1.5mm 0;margin:2mm 0 4mm 0;font-size:8.5px;color:#111827;display:flex;justify-content:center;gap:4mm;flex-wrap:wrap}
+    .contactStrip span{white-space:nowrap}
+    .contactStrip .sep{color:#1e56a0;font-weight:700}
+    /* Title */
+    .doctitle{text-align:center;font-size:20px;font-weight:800;color:#1e56a0;text-decoration:underline;margin:2mm 0 3mm 0;letter-spacing:.5px}
+    /* Metadata row */
+    .meta{display:flex;justify-content:space-between;width:100%;margin-bottom:3mm}
+    .metaCol{display:flex;flex-direction:column;gap:1mm;font-size:10px}
+    .metaCol strong{color:#111827}
+    .metaRight{text-align:right}
+    /* Table */
+    table.itemTable{width:100%;border-collapse:collapse;font-size:10px;margin-bottom:3mm}
+    table.itemTable th{background:#1e56a0;color:#ffffff;font-weight:800;text-align:left;padding:1.2mm 1mm;border:1px solid #1e56a0;font-size:9.5px}
+    table.itemTable td{border:1px solid #cbd5e1;padding:1mm 1mm;vertical-align:top;background:#ffffff}
+    table.itemTable td.num{text-align:right}
+    table.itemTable tr:nth-child(even) td{background:#f8fafc}
+    /* Totals */
+    table.totals{width:100%;border-collapse:collapse;margin-bottom:3mm;font-size:10.5px}
+    table.totals td{padding:0.8mm 1mm;border:1px solid #cbd5e1}
+    table.totals th{background:#f1f5f9;font-weight:700;text-align:right;padding:0.8mm 1mm;border:1px solid #cbd5e1}
+    table.totals .grandRow{font-weight:800;background:#eef2f7}
+    table.totals .grandRow td{font-size:11px}
+    /* Sign-off */
+    .signoff{display:flex;justify-content:space-between;width:100%;margin-top:2mm}
+    .sigCol{display:flex;flex-direction:column;gap:0.5mm;font-size:9.5px}
+    .sigLabel{color:#475569;font-weight:700}
+    .sigLine{border-top:1px solid #111827;height:1mm;margin-top:1mm}
+    .sigName{color:#111827;font-weight:700}
+    /* Bank details */
+    .bankBlock{width:100%;border:1px solid #1e56a0;background:#f0f7ff;padding:2mm 3mm;margin-bottom:3mm;font-size:9.5px}
+    .bankTitle{font-weight:800;color:#1e56a0;margin-bottom:1mm;text-transform:uppercase;letter-spacing:.5px}
+    .bankRow{margin:0.4mm 0;color:#111827}
+    .bankRow strong{color:#1e56a0}
+    /* Watermark */
+    .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:220px;height:220px;opacity:0.05;pointer-events:none;z-index:0;overflow:visible}
+    .watermark img{width:100%;height:100%;object-fit:contain;display:block}
+    .content{position:relative;z-index:1}
+    /* Footer pinned to bottom */
+    .footer{margin-top:auto;width:100%;border-top:2px solid #1e56a0;padding-top:2mm;font-size:9px;color:#111827;display:flex;flex-direction:column;gap:1mm;align-items:center}
+    .footer .brandStrip{width:100%;display:flex;justify-content:center;gap:2mm;flex-wrap:wrap;margin-bottom:1mm}
+    .footer .brandStrip span{font-size:8.5px;color:#475569;font-weight:700;letter-spacing:.5px}
+    .footer .sep{color:#1e56a0}
+    .footer .satis{font-weight:800;font-style:italic;color:#1e56a0}
+    .footer .payee{font-size:8.5px;color:#475569;margin-top:0.5mm}
+    @media print{body{background:#ffffff} .doc{margin:0;padding:12mm 14mm;box-sizing:border-box;border:none;box-shadow:none;border-radius:0;max-width:none;overflow:visible}}
+    @media screen{.doc{border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,0.12)}}
+  </style></head><body><div class="doc"><div class="watermark"><img src="data:image/svg+xml;base64,${btoa(WATERMARK_SVG)}" alt="watermark"></div><div class="content">
+    <div class="header">
+      <img class="emblem" src="data:image/svg+xml;base64,${btoa(EMBLEM_SVG)}" alt="SIAMS RB emblem">
+      <div class="brand">
+        <div class="firm">SIAMS RB ENGINEERING &amp; REFRIGERATION LIMITED</div>
+        <div class="tag">REFRIGERATION · AIR CONDITIONING · CONSTRUCTION · ELECTRICAL.</div>
+        <div class="reg">Along Great East Rd, Lusaka · siamsrb@outlook.com · Tel: +260 977 778 465</div>
+      </div>
+    </div>
+    <div class="contactStrip">
+      <span>Location: Along Great East Rd, Lusaka</span><span class="sep">|</span><span>Email: siamsrb@outlook.com</span><span class="sep">|</span><span>Tel: +260 977 778 465</span>
+    </div>
+    <div class="doctitle">${isInvoice ? 'INVOICE' : 'QUOTATION'}</div>
+    <div class="meta">
+      <div class="metaCol">${metadataLeft}</div>
+      <div class="metaCol metaRight">${metadataRight}</div>
+    </div>
+    <table class="itemTable">
+      <thead><tr>
+        <th style="width:6%">ITEM NO</th>
+        <th style="width:34%">DESCRIPTION</th>${!isInvoice ? '<th style="width:10%">UNIT</th>' : ''}<th style="width:12%">QTY</th><th style="width:19%">UNIT PRICE (K)</th><th style="width:19%">TOTAL PRICE (K)</th>
+      </tr></thead>
+      <tbody>${itemRows}</tbody>
+    </table>
+    <table class="totals">
+      <tbody>
+        <tr><th>SUB TOTAL</th><td class="num">${money(sub)}</td></tr>${vatRow}<tr class="grandRow"><th>${totalLabel}</th><td class="num"><strong>${totalValue}</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="signoff">${signoffLeft}${signoffRight}</div>
+    ${bankBlock}
+    <div class="footer">
+      <div class="brandStrip"><span>GREE</span><span class="sep">·</span><span>LG</span><span class="sep">·</span><span>CARRIER</span><span class="sep">·</span><span>SAMSUNG</span><span class="sep">·</span><span>TRANE</span></div>
+      <div class="satis">Customer Satisfaction is our first Priority</div>
+      <div class="accent" style="width:100%;height:2px;background:#1e56a0;margin:0.5mm 0"></div>
+      <div class="payee">All Payment Should be made in favor of SIAMS RB ENGINEERING &amp; REFRIGERATION LTD</div>
+    </div>
+  </div></div></body></html>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Original generic layout for work orders / notifications / enquiries */
+/* ------------------------------------------------------------------ */
+function buildGenericPdfHtml(d: BrandedPdfData): string {
   const logoUrl = (typeof window !== 'undefined' ? window.location.origin : '') + '/siams-logo.png';
   const generated = escHtml(d.generatedAt || new Date().toLocaleString('en-GB'));
 
@@ -64,23 +327,23 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
   const numOf = (v: any) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, '')); return isNaN(n) ? null : n; };
   const cleanItems = (d.items || []).filter(it => realVal(it.description));
   if (cleanItems.length > 0) {
-    const body = cleanItems.map(it => `<tr><td>${escHtml(it.description)}</td><td class="num">${escHtml(it.quantity ?? '1')}</td><td class="num">${realVal(it.unitPrice) ? escHtml(it.unitPrice) : ''}</td><td class="num">${realVal(it.total) ? escHtml(it.total) : ''}</td></tr>`).join('');
-    itemsHtml = `<h3 class="sec">Itemised Detail (ZMW)</h3><table class="items"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price (K)</th><th class="num">Amount (K)</th></tr></thead><tbody>${body}</tbody></table>`;
+    const body = cleanItems.map(it => `<tr><td>${escHtml(it.description)}</td><td class=\"num\">${escHtml(it.quantity ?? '1')}</td><td class=\"num\">${realVal(it.unitPrice) ? escHtml(it.unitPrice) : ''}</td><td class=\"num\">${realVal(it.total) ? escHtml(it.total) : ''}</td></tr>`).join('');
+    itemsHtml = `<h3 class=\"sec\">Itemised Detail (ZMW)</h3><table class=\"items\"><thead><tr><th>Description</th><th class=\"num\">Qty</th><th class=\"num\">Unit Price (K)</th><th class=\"num\">Amount (K)</th></tr></thead><tbody>${body}</tbody></table>`;
     const amt = cleanItems.map(it => { const t = numOf(it.total); if (t !== null) return t; const q = numOf(it.quantity) ?? 1; const u = numOf(it.unitPrice); return u !== null ? q * u : 0; });
     if (amt.some(n => n > 0)) {
       const sub = amt.reduce((a, b) => a + b, 0);
       const vat = Math.round(sub * 0.16 * 100) / 100;
-      itemsHtml += `<table class="items"><tbody><tr><th>Subtotal</th><td class="num">${money(sub)}</td></tr><tr><th>VAT (16%)</th><td class="num">${money(vat)}</td></tr><tr><th>Grand Total</th><td class="num"><strong>${money(sub + vat)}</strong></td></tr></tbody></table>`;
+      itemsHtml += `<table class=\"items\"><tbody><tr><th>Subtotal</th><td class=\"num\">${money(sub)}</td></tr><tr><th>VAT (16%)</th><td class=\"num\">${money(vat)}</td></tr><tr><th>Grand Total</th><td class=\"num\"><strong>${money(sub + vat)}</strong></td></tr></tbody></table>`;
     }
   } else if (d.lines && d.lines.length > 0) {
     const cleanLines = d.lines.filter(l => realVal(l));
     if (cleanLines.length) {
       const body = cleanLines.map(l => `<tr><td>${escHtml(l)}</td></tr>`).join('');
-      itemsHtml = `<h3 class="sec">Itemised Detail (ZMW)</h3><table class="items"><tbody>${body}</tbody></table>`;
+      itemsHtml = `<h3 class=\"sec\">Itemised Detail (ZMW)</h3><table class=\"items\"><tbody>${body}</tbody></table>`;
     }
   }
 
-  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escHtml(d.refNo) + ' — SIAMS RB ' + escHtml(d.title) + '</title><style>'
+  return '<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>' + escHtml(d.refNo) + ' — SIAMS RB ' + escHtml(d.title) + '</title><style>'
     + '*{box-sizing:border-box}'
     + 'body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#ffffff;color:#111827}'
     + '.doc{max-width:780px;margin:24px auto;background:#ffffff;color:#111827;border:1px solid #cbd5e1;border-radius:0;box-shadow:none;padding:0 0 28px}'
@@ -119,13 +382,16 @@ export function buildBrandedPdfHtml(d: BrandedPdfData): string {
     + '<h2 class="title">' + escHtml(d.title) + '</h2>'
     + '<h3 class="sec">Client / Site Details</h3><table><tbody>' + clientRows + '</tbody></table>'
     + '<h3 class="sec">Work Order / Document Details</h3><table><tbody>' + docRows + '</tbody></table>'
-    + (realVal(d.problem) && !/^no .* yet\.?$/i.test(String(d.problem).trim()) ? '<div class="problem"><h3>Fault / Scope Description</h3><p>' + escHtml(d.problem) + '</p></div>' : '')
+    + (realVal(d.problem) && !/^no .* yet\\.?$/i.test(String(d.problem).trim()) ? '<div class="problem"><h3>Fault / Scope Description</h3><p>' + escHtml(d.problem) + '</p></div>' : '')
     + itemsHtml
     + '<div class="sigs"><div class="sig"><b>Technician</b>Signature / Date</div><div class="sig"><b>Client Authorization</b>Signature / Date</div></div>'
     + '<div class="foot"><strong>SIAMS RB Engineering &amp; Refrigeration — Lusaka, Zambia</strong><br>Thank you for your business. Please quote reference ' + escHtml(d.refNo) + ' in all correspondence.</div>'
     + '</div></body></html>';
 }
 
+/* ------------------------------------------------------------------ */
+/* Preview modal (kept intact — Export PDF / Print / WhatsApp / Close) */
+/* ------------------------------------------------------------------ */
 export function pdfFilenameFor(d: BrandedPdfData): string {
   const ref = String(d.refNo || 'document').replace(/[^A-Za-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '') || 'document';
   return ref.toUpperCase().startsWith('SIAMS-') ? ref + '.pdf' : 'SIAMS-' + ref + '.pdf';
@@ -165,16 +431,14 @@ async function exportPreviewPdf(iframe: HTMLIFrameElement, d: BrandedPdfData, bt
     const srcEl = idoc ? idoc.querySelector('.doc') as HTMLElement | null : null;
     if (!srcEl) throw new Error('Preview document not ready yet — please wait a moment and try again.');
     const cssText = idoc && idoc.querySelector('style') ? (idoc.querySelector('style') as HTMLStyleElement).textContent || '' : '';
-    // Render a 780px-wide clone in the main document so html2canvas lays the
-    // formal A4 document out identically at every viewport width.
     holder = document.createElement('div');
     holder.setAttribute('aria-hidden', 'true');
-    holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:780px;z-index:-1;pointer-events:none;background:#ffffff;';
+    holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;z-index:-1;pointer-events:none;background:#ffffff;';
     const st = document.createElement('style');
     st.textContent = cssText;
     holder.appendChild(st);
     const clone = srcEl.cloneNode(true) as HTMLElement;
-    clone.style.margin = '0 auto';
+    clone.style.margin = '0';
     holder.appendChild(clone);
     document.body.appendChild(holder);
     const mod: any = await import('html2pdf.js');
@@ -190,10 +454,10 @@ async function exportPreviewPdf(iframe: HTMLIFrameElement, d: BrandedPdfData, bt
       })
       .from(clone)
       .save();
-    ppvToast('\u2713 PDF exported \u2014 ' + filename, true);
+    ppvToast('\\u2713 PDF exported \\u2014 ' + filename, true);
   } catch (err) {
     console.error('SIAMS PDF export failed:', err);
-    ppvToast('Export failed: ' + ((err as any) && (err as any).message ? (err as any).message : 'please use Print and choose \u201cSave as PDF\u201d.'), false);
+    ppvToast('Export failed: ' + ((err as any) && (err as any).message ? (err as any).message : 'please use Print and choose \\u201cSave as PDF\\u201d.'), false);
   } finally {
     if (holder && holder.parentNode) holder.remove();
     btn.disabled = false;
@@ -201,11 +465,6 @@ async function exportPreviewPdf(iframe: HTMLIFrameElement, d: BrandedPdfData, bt
   }
 }
 
-/**
- * In-app Document Preview Modal: shows the formal SIAMS RB document inside
- * an iframe (srcDoc) with an Export PDF / Print / Close action bar.
- * View PDF anywhere in the app opens this preview instead of printing.
- */
 export function openDocumentPreview(d: BrandedPdfData) {
   closeBrandedPdfPreview();
   const html = buildBrandedPdfHtml(d);
@@ -216,7 +475,7 @@ export function openDocumentPreview(d: BrandedPdfData) {
   overlay.className = 'siamsPpvOverlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Document Preview \u2014 ' + d.refNo);
+  overlay.setAttribute('aria-label', 'Document Preview \\u2014 ' + d.refNo);
 
   const panel = document.createElement('div');
   panel.className = 'siamsPpvPanel';
@@ -241,21 +500,28 @@ export function openDocumentPreview(d: BrandedPdfData) {
   printBtn.className = 'siamsPpvBtn siamsPpvBtnGhost';
   printBtn.textContent = 'Print';
 
+  // WhatsApp share button
+  const waBtn = document.createElement('button');
+  waBtn.type = 'button';
+  waBtn.className = 'siamsPpvBtn siamsPpvBtnGhost';
+  waBtn.innerHTML = '<span class="waIcon">&#9993;</span> Share WhatsApp';
+
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'siamsPpvBtn siamsPpvBtnClose';
   closeBtn.setAttribute('aria-label', 'Close document preview');
-  closeBtn.textContent = '\u00d7';
+  closeBtn.textContent = '\\u00d7';
 
   actions.appendChild(exportBtn);
   actions.appendChild(printBtn);
+  actions.appendChild(waBtn);
   actions.appendChild(closeBtn);
   bar.appendChild(actions);
   panel.appendChild(bar);
 
   const iframe = document.createElement('iframe');
   iframe.className = 'siamsPpvFrame';
-  iframe.title = 'SIAMS RB \u2014 ' + d.refNo;
+  iframe.title = 'SIAMS RB \\u2014 ' + d.refNo;
   iframe.setAttribute('srcdoc', html);
   panel.appendChild(iframe);
   overlay.appendChild(panel);
@@ -271,6 +537,28 @@ export function openDocumentPreview(d: BrandedPdfData) {
       if (cw) { cw.focus(); cw.print(); }
     } catch { window.print(); }
   });
+  // Compute totals locally for WhatsApp message
+  const waItems = normalizeItems(d.items || []);
+  let waSub = 0;
+  for (const it of waItems) {
+    const t = parseFloat(String(it.total ?? '').replace(/[^0-9.-]/g, ''));
+    if (t > 0) waSub += t;
+    else waSub += parseFloat(String(it.qty ?? '1').replace(/[^0-9.-]/g, '')) * parseFloat(String(it.unitPrice ?? '0').replace(/[^0-9.-]/g, ''));
+  }
+  const waVat = Math.round(waSub * 0.16 * 100) / 100;
+  const waGrand = waSub + waVat;
+  const waIsInvoice = String(d.docType || d.title || '').toLowerCase().includes('invoice');
+  const waDocDate = DDMMYYYY(d.docDate || d.created);
+
+  waBtn.addEventListener('click', () => {
+    const client = escHtml(d.client || 'Client');
+    const ref = escHtml(d.refNo || '');
+    const total = money(waGrand);
+    const date = escHtml(waDocDate);
+    const body = `SIAMS RB Engineering & Refrigeration%0A${waIsInvoice ? 'Invoice' : 'Quotation'} ${ref}%0AClient: ${client}%0ADate: ${date}%0ATotal: ${total}%0A%0AThank you for your business.`;
+    const url = `https://wa.me/?text=${body}`;
+    window.open(url, '_blank');
+  });
   closeBtn.addEventListener('click', closeBrandedPdfPreview);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeBrandedPdfPreview(); });
   previewKeyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') closeBrandedPdfPreview(); };
@@ -278,7 +566,6 @@ export function openDocumentPreview(d: BrandedPdfData) {
   closeBtn.focus();
 }
 
-/** View PDF entry point used across the whole app: opens the in-app preview modal. */
 export function openBrandedPdf(d: BrandedPdfData) {
   openDocumentPreview(d);
 }

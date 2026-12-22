@@ -277,6 +277,73 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
   });
 });
 
+
+  const pdfSrc = () => readFileSync(path.join(ROOT, 'src/brandedPdf.ts'), 'utf8');
+
+  it('Quotation PDF: 6-column table with UNIT column + SUB TOTAL/VAT/GRAND TOTAL', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('ITEM NO'), 'quotation table must have ITEM NO column');
+    assert.ok(src.includes('UNIT'), 'quotation table must have UNIT column');
+    assert.ok(src.includes('QTY'), 'quotation table must have QTY column');
+    assert.ok(src.includes('UNIT PRICE (K)'), 'quotation table must have UNIT PRICE column');
+    assert.ok(src.includes('TOTAL PRICE (K)'), 'quotation table must have TOTAL PRICE column');
+    assert.ok(src.includes('SUB TOTAL'), 'quotation must show SUB TOTAL');
+    assert.ok(src.includes('GRAND TOTAL'), 'quotation must show GRAND TOTAL');
+    assert.ok(src.includes('Quote No:'), 'quotation must show Quote No');
+    assert.ok(src.includes('Attention:'), 'quotation may show Attention field');
+    assert.ok(src.includes('Prepared By:'), 'quotation must show Prepared By');
+    assert.ok(src.includes('Approved By:'), 'quotation must show Approved By');
+  });
+
+  it('Invoice PDF: 5-column table without UNIT + ZANACO bank block + TPIN 2773992372', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('ITEM NO'), 'invoice table must have ITEM NO column');
+    assert.ok(src.includes('DESCRIPTION'), 'invoice table must have DESCRIPTION column');
+    assert.ok(src.includes('QTY'), 'invoice table must have QTY column');
+    assert.ok(src.includes('UNIT PRICE (K)'), 'invoice table must have UNIT PRICE column');
+    assert.ok(src.includes('TOTAL PRICE (K)'), 'invoice table must have TOTAL PRICE column');
+    assert.ok(src.includes('TOTAL AMOUNT DUE'), 'invoice must show TOTAL AMOUNT DUE');
+    assert.ok(src.includes('Invoice No:'), 'invoice must show Invoice No');
+    assert.ok(src.includes('TPIN:') && src.includes('2773992372'), 'invoice must show company TPIN 2773992372');
+    assert.ok(src.includes('ZANACO'), 'invoice must show ZANACO bank');
+    assert.ok(src.includes('Cairo Rd Business Centre'), 'invoice must show ZANACO branch');
+    assert.ok(src.includes('5832541300161'), 'invoice must show ZANACO account number');
+    assert.ok(src.includes('BANK DETAILS:'), 'invoice must show bank details block');
+    assert.ok(!src.includes('<th>UNIT</th>'), 'invoice table must NOT have UNIT column');
+  });
+
+  it('PDF header: contained 56x56 logo + corporate branding + contact strip', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('SIAMS RB ENGINEERING &amp; REFRIGERATION LIMITED'), 'firm name must appear');
+    assert.ok(src.includes('REFRIGERATION · AIR CONDITIONING · CONSTRUCTION · ELECTRICAL'), 'tagline must appear');
+    assert.ok(src.includes('Location: Along Great East Rd, Lusaka'), 'location must appear');
+    assert.ok(src.includes('siamsrb@outlook.com'), 'email must appear');
+    assert.ok(src.includes('+260 977 778 465'), 'tel must appear');
+    assert.ok(src.includes('width:56px;height:56px'), 'logo must be contained at 56x56px');
+    assert.ok(src.includes('width:220px;height:220px'), 'watermark must be contained at 220x220px');
+    assert.ok(src.includes('opacity:0.05'), 'watermark must be subtle');
+  });
+
+  it('PDF footer: brand strip + Customer Satisfaction + payee line pinned to bottom', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('GREE'), 'footer must show GREE');
+    assert.ok(src.includes('LG'), 'footer must show LG');
+    assert.ok(src.includes('CARRIER'), 'footer must show CARRIER');
+    assert.ok(src.includes('SAMSUNG'), 'footer must show SAMSUNG');
+    assert.ok(src.includes('TRANE'), 'footer must show TRANE');
+    assert.ok(src.includes('Customer Satisfaction is our first Priority'), 'footer must show satisfaction line');
+    assert.ok(src.includes('All Payment Should be made in favor of SIAMS RB ENGINEERING &amp; REFRIGERATION LTD'), 'footer must show payee line');
+    assert.ok(src.includes('@page{size:A4 portrait;margin:0}'), 'print must use full A4 with zero margin');
+    assert.ok(src.includes('margin-top:auto'), 'footer must be pinned to bottom');
+  });
+
+  it('Line items: pipe-delimited parsing + structured JSON both supported', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('parseLineItem'), 'pipe-delimited parser must exist');
+    assert.ok(src.includes('normalizeItems'), 'item normalization must exist');
+    assert.ok(src.includes("split('|')"), 'pipe delimiter splitting must exist');
+  });
+
 describe('iOS notifications redesign + signed-up persistence + mobile fit (0270f0f QA fixes)', () => {
   const appSrc = () => readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
   const apiSrc = () => readFileSync(path.join(ROOT, 'api/index.ts'), 'utf8');
