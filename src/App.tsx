@@ -948,7 +948,7 @@ function StaffPage() {
           showToast('error', '✗ Test push failed: ' + String(errMsg).slice(0, 300));
           setPushMsg('Device Alerts Active ✓ — subscribed, but test push could not be sent: ' + String(errMsg).slice(0, 300));
         }
-      } catch (e) {
+      } catch (e: any) {
         showToast('error', '✗ Test push error: ' + String(e?.message || e).slice(0, 120));
         setPushMsg('Device Alerts Active ✓ — subscribed. Test push could not be sent.');
       }
