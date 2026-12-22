@@ -451,6 +451,34 @@ async function runMigrations() {
     }
   }
 
+  // Contract-client enrichment columns (idempotent)
+  for (const ddl of [
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS contact_person TEXT`,
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS phone TEXT`,
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS email TEXT`,
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS tpin TEXT`,
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS sla_details TEXT`,
+    `ALTER TABLE sf_contract_companies ADD COLUMN IF NOT EXISTS client_code TEXT`,
+    `ALTER TABLE sf_catalog_items ADD COLUMN IF NOT EXISTS subcategory TEXT`,
+  ]) { try { await neonSql(ddl); } catch (e) { console.error('client/catalog col alter', e); } }
+
+  // Seed HVAC & Refrigeration subcategories for existing catalog rows (idempotent)
+  const subcatSeed: Array<[string, string]> = [
+    ['SVC-R404A', 'Spare Parts & Refrigerants'],
+    ['SVC-COMP', 'Cold Rooms & Chillers'],
+    ['SVC-TSTAT', 'Electrical & Controls'],
+    ['SVC-PM-Q', 'Air Conditioning'],
+    ['SVC-FAN', 'Cold Rooms & Chillers'],
+    ['PROD-CUPIPE', 'Construction & Ducting'],
+    ['PROD-R404A', 'Spare Parts & Refrigerants'],
+    ['PROD-CAP', 'Spare Parts & Refrigerants'],
+    ['SVC-GASKET', 'Commercial Refrigeration'],
+    ['SVC-LEAK', 'Commercial Refrigeration'],
+  ];
+  for (const [code, sub] of subcatSeed) {
+    try { await neonSql(`UPDATE sf_catalog_items SET subcategory = $1 WHERE code = $2 AND (subcategory IS NULL OR subcategory = '')`, [sub, code]); } catch (e) { console.error('subcat seed', e); }
+  }
+
   // Live quotation workflow columns (idempotent)
   for (const ddl of [
     `ALTER TABLE sf_quotes ADD COLUMN IF NOT EXISTS quote_number TEXT`,
@@ -549,12 +577,12 @@ async function seedContractClients() {
 
 
 const COLUMN_WHITELISTS: Record<string, string[]> = {
-  sf_contract_companies: ['name', 'site', 'address', 'logo', 'active'],
+  sf_contract_companies: ['name', 'site', 'address', 'logo', 'active', 'contact_person', 'phone', 'email', 'tpin', 'sla_details', 'client_code'],
   sf_contract_branches: ['company_id', 'name', 'address', 'contact_person', 'phone', 'email', 'active'],
   sf_guest_enquiries: ['customer_name', 'contact', 'site', 'request', 'source', 'status', 'guest_type', 'account_email', 'company_id', 'branch_id', 'technician', 'resolution_notes', 'response_by'],
   sf_invoices: ['invoice_number', 'guest_enquiry_id', 'customer_name', 'customer_contact', 'site', 'wo_number', 'status', 'subtotal', 'vat', 'total', 'currency', 'notes'],
   sf_invoice_items: ['invoice_id', 'catalog_item_id', 'description', 'category', 'unit', 'quantity', 'unit_price', 'line_total'],
-  sf_catalog_items: ['category', 'name', 'code', 'unit', 'unit_price', 'active'],
+  sf_catalog_items: ['category', 'name', 'code', 'unit', 'unit_price', 'active', 'subcategory'],
   sf_quotes: ['customer', 'job', 'value', 'sent', 'next', 'status', 'quote_number', 'contact', 'site', 'wo_number', 'subtotal', 'vat', 'total', 'notes'],
 };
 
@@ -1338,6 +1366,37 @@ if (req.method === 'POST' && subPath === '/logout') {
         );
         const [row]: any = await neonSql(`SELECT * FROM sf_guest_enquiries WHERE id = $1`, [id]);
         res.status(200).json({ ok: true, data: row });
+        return;
+      }
+      res.status(405).json({ error: 'Method not allowed' });
+      return;
+    }
+
+    // ========== CLIENT PORTAL DOCS (quotes + invoices auto-synced by company) ==========
+    if (path === '/api/client-portal-docs' || path === '/api/client-portal-docs/') {
+      if (req.method === 'GET') {
+        const company = String(new URL(req.url || '', `http://localhost`).searchParams.get('company') || '').trim();
+        if (!company) { res.status(400).json({ error: 'Missing company' }); return; }
+        const [comp]: any = await neonSql(`SELECT * FROM sf_contract_companies WHERE lower(name) = lower($1) LIMIT 1`, [company]);
+        const phoneDigits = comp && comp.phone ? String(comp.phone).replace(/[^0-9]/g, '').slice(-9) : '';
+        const emailLc = comp && comp.email ? String(comp.email).toLowerCase() : '';
+        const quotes: any = await neonSql(
+          `SELECT * FROM sf_quotes WHERE lower(customer) = lower($1)` +
+          (phoneDigits ? ` OR regexp_replace(coalesce(contact,''), '[^0-9]', '', 'g') LIKE '%' || $2` : '') +
+          ` ORDER BY created_at DESC LIMIT 100`,
+          phoneDigits ? [company, phoneDigits] : [company]
+        );
+        const invoices: any = await neonSql(
+          `SELECT * FROM sf_invoices WHERE lower(customer_name) = lower($1)` +
+          (phoneDigits ? ` OR regexp_replace(coalesce(customer_contact,''), '[^0-9]', '', 'g') LIKE '%' || $2` : '') +
+          ` ORDER BY created_at DESC LIMIT 100`,
+          phoneDigits ? [company, phoneDigits] : [company]
+        );
+        try {
+          const allItems: any = await neonSql(`SELECT * FROM sf_invoice_items ORDER BY created_at ASC`);
+          (invoices || []).forEach((r: any) => { r.items = (allItems || []).filter((it: any) => it.invoice_id === r.id); });
+        } catch {}
+        res.status(200).json({ ok: true, company: comp || null, quotes: quotes || [], invoices: invoices || [] });
         return;
       }
       res.status(405).json({ error: 'Method not allowed' });

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
+
 import { LayoutDashboard, MessageSquareMore, ClipboardList, FileText, Activity, Users, AirVent, Wrench, Bell, Plus, Search, X, Menu, CheckCircle2, Smartphone, ChevronRight, Eye, EyeClosed, Receipt, BookOpen, Star, Settings as SettingsIcon, AlertTriangle, Snowflake, ThermometerSun, ShieldCheck } from 'lucide-react';
 import { loginAuth, API, apiGet, apiPost, apiPut, apiDel } from './api';
-import { openBrandedPdf, openDocumentPreview } from './brandedPdf';
+import { openBrandedPdf, openDocumentPreview, downloadBrandedPdf } from './brandedPdf';
 
 // ============================================================
+
+// HVAC & Refrigeration subcategories for the Services & Products catalog
+const CATALOG_SUBCATS = ['Air Conditioning', 'Commercial Refrigeration', 'Cold Rooms & Chillers', 'Electrical & Controls', 'Construction & Ducting', 'Spare Parts & Refrigerants'];
 // TYPES
 // ============================================================
 type NavItem = { name: string; icon: React.ReactNode };
@@ -101,6 +105,13 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 // └─────────────────────────────────────────────────────────┘
 function PublicPage() {
   const [category, setCategory] = useState<string>('');
+  const [pubCatalog, setPubCatalog] = useState<any[]>([]);
+  const [pubFilter, setPubFilter] = useState('');
+  useEffect(() => {
+    fetch('/api/catalog_items').then(r => r.json()).then((d: any) => {
+      if (d && d.ok && Array.isArray(d.data)) setPubCatalog(d.data.filter((x: any) => x.active !== false));
+    }).catch(() => {});
+  }, []);
   const [formData, setFormData] = useState({
     name: '', contact: '', site: '', request: '', email: '', password: '', createAccount: false
   });
@@ -423,6 +434,28 @@ function PublicPage() {
             </div>
           )}
         </div>
+
+        <div className="glass glassLg glassCard" style={{ marginTop: 22 }}>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Products &amp; Services</h2>
+          <p style={{ color: '#dbeafe', margin: '0 0 12px', fontSize: 13 }}>HVAC &amp; Refrigeration — browse our price catalog by category.</p>
+          <div className="catFilterPills" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 0 12px', WebkitOverflowScrolling: 'touch' }}>
+            {CATALOG_SUBCATS.map(sub => (
+              <button key={sub} type="button" className="catPill" style={{ flexShrink: 0, padding: '7px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (pubFilter === sub ? 'transparent' : 'rgba(255,255,255,0.25)'), background: pubFilter === sub ? 'linear-gradient(135deg,#2d6daa,#24a5a0)' : 'rgba(255,255,255,0.06)', color: pubFilter === sub ? '#fff' : '#dbeafe', whiteSpace: 'nowrap' }} onClick={() => setPubFilter(pubFilter === sub ? '' : sub)}>{sub}</button>
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 }}>
+            {pubCatalog.filter((r: any) => !pubFilter || r.subcategory === pubFilter).map((r: any) => (
+              <div key={r.id} style={{ padding: '10px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.14)' }}>
+                <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#7dd3fc', marginBottom: 3 }}>{r.subcategory || r.category}</div>
+                <div style={{ color: '#fff', fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{r.name}</div>
+                <div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>K {Number(r.unit_price || 0).toLocaleString('en-GB')} <span style={{ opacity: 0.7 }}>/ {r.unit || 'each'}</span></div>
+              </div>
+            ))}
+            {pubCatalog.filter((r: any) => !pubFilter || r.subcategory === pubFilter).length === 0 && (
+              <div style={{ color: '#dbeafe', fontSize: 13 }}>No catalog items in this category yet.</div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -440,6 +473,8 @@ function ClientsPage() {
   const [formData, setFormData] = useState({ reporter: '', position: '', contact: '', equipment: '', fault: '' });
   const [woNumber, setWoNumber] = useState<string>('');
   const [submitMsg, setSubmitMsg] = useState('');
+  const [clientTab, setClientTab] = useState<'faults' | 'quotes' | 'invoices'>('faults');
+  const [portalDocs, setPortalDocs] = useState<any>({ quotes: [], invoices: [], company: null, loading: false });
 
   useEffect(() => {
     fetch('/api/contract_companies')
@@ -465,6 +500,17 @@ function ClientsPage() {
     setSelectedCompany(c || null);
     setBranches(c ? [c.site] : []);
     setSelectedBranch('');
+  };
+
+  const loadPortalDocs = (companyName: string) => {
+    setPortalDocs((p: any) => ({ ...p, loading: true }));
+    fetch('/api/client-portal-docs?company=' + encodeURIComponent(companyName))
+      .then(r => r.json())
+      .then((d: any) => {
+        if (d && d.ok) setPortalDocs({ quotes: d.quotes || [], invoices: d.invoices || [], company: d.company || null, loading: false });
+        else setPortalDocs((p: any) => ({ ...p, loading: false }));
+      })
+      .catch(() => setPortalDocs((p: any) => ({ ...p, loading: false })));
   };
 
   const handleBranchChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -535,7 +581,13 @@ function ClientsPage() {
                 onClick={() => handleCompanyChange({ target: { value: c.name } } as React.ChangeEvent<HTMLSelectElement>)}
               >
                 <div className="logoBadge clientLogoBadge" style={{ width: 64, height: 64, borderRadius: '50%', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', padding: 0, overflow: 'hidden' }}>
-                  <img src={SIAMS_LOGO} alt="SIAMS RB" style={{ width: '112%', height: '112%', objectFit: 'cover', borderRadius: '50%', flexShrink: 0 }} />
+                  {(() => {
+                    const anyC: any = c;
+                    const logoUrl = anyC.logo || anyC.logo_url || '';
+                    if (logoUrl) return <img src={logoUrl} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'contain', flexShrink: 0 }} />;
+                    const initials = String(c.name || '?').split(/\s+/).slice(0, 2).map((w: string) => w[0] || '').join('').toUpperCase();
+                    return <div aria-label={c.name} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg,#1e56a0,#24a5a0)', color: '#fff', fontWeight: 800, fontSize: 20, borderRadius: '50%' }}>{initials || 'SB'}</div>;
+                  })()}
                 </div>
                 <h3>{c.name}</h3>
                 <p>{c.address}</p>
@@ -544,7 +596,30 @@ function ClientsPage() {
             ))}
           </div>
 
-          {selectedCompany && (
+          {selectedCompany && (() => {
+            const sel: any = companies.find((x: any) => x.name === selectedCompany.name) || {};
+            const logoUrl = sel.logo || sel.logo_url || '';
+            const initials = String(sel.name || '?').split(/\s+/).slice(0, 2).map((w: string) => w[0] || '').join('').toUpperCase();
+            return (
+          <div style={{ marginTop: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div style={{ width: 48, height: 48, borderRadius: 12, background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                {logoUrl
+                  ? <img src={logoUrl} alt={sel.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg,#1e56a0,#24a5a0)', color: '#fff', fontWeight: 800, fontSize: 16, borderRadius: 12 }}>{initials || 'SB'}</div>}
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ color: '#fff', fontWeight: 800, fontSize: 15 }}>{sel.name}</div>
+                <div style={{ color: '#93c5fd', fontSize: 12 }}>{sel.tpin ? 'TPIN: ' + sel.tpin : 'Contract client'}{sel.phone ? ' · ' + sel.phone : ''}{sel.email ? ' · ' + sel.email : ''}</div>
+              </div>
+            </div>
+            <div className="clientTabs" role="tablist" aria-label="Client portal sections">
+              <button type="button" role="tab" aria-selected={clientTab === 'faults'} className={'clientTab' + (clientTab === 'faults' ? ' active' : '')} onClick={() => { setClientTab('faults'); }}>Report / Track Faults</button>
+              <button type="button" role="tab" aria-selected={clientTab === 'quotes'} className={'clientTab' + (clientTab === 'quotes' ? ' active' : '')} onClick={() => { setClientTab('quotes'); loadPortalDocs(selectedCompany.name); }}>My Quotations</button>
+              <button type="button" role="tab" aria-selected={clientTab === 'invoices'} className={'clientTab' + (clientTab === 'invoices' ? ' active' : '')} onClick={() => { setClientTab('invoices'); loadPortalDocs(selectedCompany.name); }}>My Invoices</button>
+            </div>
+
+            {clientTab === 'faults' && (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 16 }}>
               <div>
                 <label className="glassLabel textOnGlass">Company</label>
@@ -594,7 +669,82 @@ function ClientsPage() {
               )}
               {submitMsg && !woNumber && <div style={{ marginTop: 12, fontSize: 13, color: '#fca5a5', fontWeight: 600 }}>{submitMsg}</div>}
             </form>
-          )}
+            )}
+            {clientTab === 'quotes' && (
+              <div style={{ marginTop: 14 }}>
+                {portalDocs.loading && <div style={{ color: '#93c5fd', fontSize: 13 }}>Loading your quotations…</div>}
+                {!portalDocs.loading && (portalDocs.quotes || []).length === 0 && (
+                  <div style={{ color: '#dbeafe', fontSize: 13 }}>No quotations yet for {selectedCompany.name}. Quotes created by SIAMS RB staff appear here automatically.</div>
+                )}
+                {(portalDocs.quotes || []).map((q: any) => {
+                  let qItems: any[] = [];
+                  try { qItems = typeof q.items === 'string' ? JSON.parse(q.items || '[]') : (q.items || []); } catch { qItems = []; }
+                  const quoteData = {
+                    title: 'Quotation', docType: 'Quotation PDF', refNo: q.quote_number || String(q.id || '').slice(0, 8),
+                    client: q.customer, clientLabel: 'Client', site: q.site || '', contact: q.contact || '', phone: q.contact || sel.phone || '',
+                    status: q.status || 'Awaiting response', created: q.created_at ? new Date(q.created_at).toLocaleString('en-GB') : '',
+                    section: 'Quotations', problem: String(q.job || 'Quotation'), items: qItems,
+                  };
+                  return (
+                    <div key={q.id} style={{ borderTop: '1px solid rgba(255,255,255,0.12)', padding: '12px 0' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <span style={{ color: '#dc2626', fontWeight: 800, fontSize: 13 }}>{q.quote_number || 'Quotation'}</span>
+                        <span style={{ background: 'rgba(36,165,160,0.18)', color: '#7dd3fc', border: '1px solid rgba(36,165,160,0.45)', borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700 }}>{q.status || 'Awaiting response'}</span>
+                        <span style={{ color: '#dbeafe', fontSize: 12 }}>{q.created_at ? new Date(q.created_at).toLocaleDateString('en-GB') : ''}</span>
+                        <span style={{ color: '#fff', fontWeight: 700, fontSize: 13, marginLeft: 'auto' }}>K {Number(q.total || 0).toLocaleString('en-GB', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>{qItems.length} line item{qItems.length === 1 ? '' : 's'} · {String(q.job || '').slice(0, 90)}</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} onClick={() => openBrandedPdf(quoteData)}>Preview A4 PDF</button>
+                        <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} onClick={() => { void downloadBrandedPdf(quoteData); }}>Download PDF</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {clientTab === 'invoices' && (
+              <div style={{ marginTop: 14 }}>
+                {portalDocs.loading && <div style={{ color: '#93c5fd', fontSize: 13 }}>Loading your invoices…</div>}
+                {!portalDocs.loading && (portalDocs.invoices || []).length === 0 && (
+                  <div style={{ color: '#dbeafe', fontSize: 13 }}>No invoices yet for {selectedCompany.name}. Invoices created by SIAMS RB staff appear here automatically.</div>
+                )}
+                {(portalDocs.invoices || []).map((inv: any) => {
+                  const paid = String(inv.status || '').toLowerCase() === 'paid';
+                  const invItems: any[] = Array.isArray(inv.items) ? inv.items : [];
+                  const invoiceData = {
+                    title: 'Tax Invoice', docType: 'Invoice PDF', refNo: inv.invoice_number || String(inv.id || '').slice(0, 8),
+                    client: inv.customer_name, clientLabel: 'Client', site: inv.site || '', contact: inv.customer_contact || '', phone: inv.customer_contact || sel.phone || '',
+                    status: inv.status || 'Draft', created: inv.created_at ? new Date(inv.created_at).toLocaleString('en-GB') : '',
+                    section: 'Invoices', problem: String(inv.notes || 'Invoice'), items: invItems.map((it: any) => ({ description: it.description, quantity: it.quantity, unit: it.unit, unitPrice: it.unit_price, total: it.line_total })),
+                  };
+                  return (
+                    <div key={inv.id} style={{ borderTop: '1px solid rgba(255,255,255,0.12)', padding: '12px 0' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <span style={{ color: '#dc2626', fontWeight: 800, fontSize: 13 }}>{inv.invoice_number || 'Invoice'}</span>
+                        <span style={{ background: paid ? 'rgba(30,161,85,0.2)' : 'rgba(250,204,21,0.15)', color: paid ? '#4ade80' : '#fde047', border: '1px solid ' + (paid ? 'rgba(30,161,85,0.5)' : 'rgba(250,204,21,0.45)'), borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 700 }}>{paid ? 'Paid' : 'Unpaid'}</span>
+                        <span style={{ color: '#dbeafe', fontSize: 12 }}>{inv.created_at ? new Date(inv.created_at).toLocaleDateString('en-GB') : ''}</span>
+                        <span style={{ color: '#fff', fontWeight: 700, fontSize: 13, marginLeft: 'auto' }}>K {Number(inv.total || 0).toLocaleString('en-GB', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div style={{ color: '#dbeafe', fontSize: 12, marginTop: 4 }}>{invItems.length} line item{invItems.length === 1 ? '' : 's'}{inv.wo_number ? ' · ' + inv.wo_number : ''}</div>
+                      {!paid && (
+                        <div style={{ marginTop: 8, padding: '8px 12px', background: 'rgba(45,109,170,0.1)', border: '1px solid rgba(45,109,170,0.35)', borderRadius: 10, fontSize: 12, color: '#e2e8f0' }}>
+                          <b style={{ color: '#fff' }}>Pay to:</b> ZANACO Bank — SIAMS RB Engineering &amp; Refrigeration Ltd · <b style={{ color: '#fff' }}>A/C:</b> 0112345678901 · Branch: Cairo Road · <b style={{ color: '#fff' }}>TPIN:</b> 2773992372
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} onClick={() => openBrandedPdf(invoiceData)}>Preview A4 PDF</button>
+                        <button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '8px 14px', cursor: 'pointer' }} onClick={() => { void downloadBrandedPdf(invoiceData); }}>Download PDF</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          );
+        })()}
           {!selectedCompany && !loading && (
             <div style={{ marginTop: 16, padding: 16, background: 'rgba(45, 109, 170, 0.08)', border: '1px dashed rgba(45, 109, 170, 0.35)', borderRadius: 12, fontSize: 13, color: '#e2e8f0' }}>
               Tap a company card above to select it, then complete the fault report.
@@ -638,7 +788,48 @@ function StaffPage() {
   const [quoteItems, setQuoteItems] = useState<any[]>([]);
   const [quoteMsg, setQuoteMsg] = useState('');
   const [savedQuote, setSavedQuote] = useState<any>(null);
-  const [catalogDraft, setCatalogDraft] = useState<any>({ category: 'Service', name: '', code: '', unit: 'each', unit_price: '' });
+  const [catalogDraft, setCatalogDraft] = useState<any>({ category: 'Service', subcategory: '', name: '', code: '', unit: 'each', unit_price: '' });
+  const [catalogFilter, setCatalogFilter] = useState('');
+  const [companyEditor, setCompanyEditor] = useState<any>(null);
+  const [companyBusy, setCompanyBusy] = useState(false);
+  const [companyMsg, setCompanyMsg] = useState('');
+  const compressLogo = (file: File, cb: (dataUrl: string) => void) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 256;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        const ctx = cv.getContext('2d');
+        if (!ctx) { cb(String(reader.result)); return; }
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        cb(cv.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+  const saveCompany = async () => {
+    if (!companyEditor) return;
+    const e0 = companyEditor;
+    const miss: Record<string, boolean> = {};
+    if (!String(e0.name || '').trim()) miss.name = true;
+    if (Object.keys(miss).length) { setCompanyMsg('Please fill in Company Name before saving.'); return; }
+    setCompanyBusy(true); setCompanyMsg('');
+    try {
+      const body: any = { name: String(e0.name).trim(), site: e0.site || '', address: e0.address || '', logo: e0.logo || '', contact_person: e0.contact_person || '', phone: e0.phone || '', email: e0.email || '', tpin: e0.tpin || '', sla_details: e0.sla_details || '', client_code: e0.client_code || '', active: e0.active !== false };
+      const resp: any = e0.id ? await apiPut('/api/contract_companies/' + e0.id, body) : await apiPost('/api/contract_companies', body);
+      if (resp && resp.ok) {
+        setCompanyMsg(e0.id ? 'Contract client updated.' : 'Contract client added — it now appears in the /clients portal.');
+        setCompanyEditor(null);
+        const r: any = await apiGet('/api/contract_companies');
+        setLive((p: any) => ({ ...p, companies: (r && r.data) || [] }));
+      } else setCompanyMsg((resp && resp.error) || 'Save failed — please try again.');
+    } catch { setCompanyMsg('Network error — please try again.'); }
+    finally { setCompanyBusy(false); }
+  };
   const [editingCatalogId, setEditingCatalogId] = useState<string | null>(null);
   const [invPick, setInvPick] = useState('');
   const [quotePick, setQuotePick] = useState('');
@@ -1314,7 +1505,7 @@ function StaffPage() {
     }
     setCatBusy(true); setCatMsg('');
     try {
-      const body: any = { category: catalogDraft.category, name: String(catalogDraft.name).trim(), code: catalogDraft.code || null, unit: catalogDraft.unit || 'each', unit_price: Number(catalogDraft.unit_price || 0) };
+      const body: any = { category: catalogDraft.category, subcategory: String(catalogDraft.subcategory || '').trim(), name: String(catalogDraft.name).trim(), code: catalogDraft.code || null, unit: catalogDraft.unit || 'each', unit_price: Number(catalogDraft.unit_price || 0) };
       const resp: any = editingCatalogId ? await apiPut('/api/catalog_items/' + editingCatalogId, body) : await apiPost('/api/catalog_items', body);
       if (!resp?.ok) { const em = 'Catalog save failed: ' + (resp?.error || resp?.data?.error || 'server error'); setCatMsg(em); showToast('error', em); return; }
       showToast('success', '✓ Catalog item “' + body.name + '” saved — ' + fmtK(body.unit_price));
@@ -1488,9 +1679,15 @@ function StaffPage() {
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Services &amp; Products — Price Catalog</h2>
           <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Price catalog (ZMW) used for quotation and invoice auto-pricing. Add, edit or delete services and parts — prices pull live into quotations and invoices.</p>
+          <div className="catFilterPills" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '2px 0 10px', WebkitOverflowScrolling: 'touch' }}>
+            {CATALOG_SUBCATS.map(sub => (
+              <button key={sub} type="button" className="catPill" style={{ flexShrink: 0, padding: '7px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (catalogFilter === sub ? 'transparent' : 'rgba(255,255,255,0.25)'), background: catalogFilter === sub ? 'linear-gradient(135deg,#2d6daa,#24a5a0)' : 'rgba(255,255,255,0.06)', color: catalogFilter === sub ? '#fff' : '#dbeafe', whiteSpace: 'nowrap' }} onClick={() => setCatalogFilter(catalogFilter === sub ? '' : sub)}>{sub}</button>
+            ))}
+          </div>
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Services & Products Price List', docType: 'Price Catalog PDF', refNo: 'CATALOG-' + (live.catalog||[]).length, client: 'SIAMS RB Price Catalog (' + (live.catalog||[]).length + ' items)', status: 'Current', created: new Date().toLocaleString('en-GB'), section: 'Services & Products', problem: (live.catalog||[]).map((r: any) => (r.category||'Item') + ' — ' + (r.name||'—') + ' — ' + fmtK(r.unit_price) + ' / ' + (r.unit||'each')).join('\n') || 'No catalog items yet.' })}</div>
           <form onSubmit={saveCatalogItem} className="catalogForm">
             <label>Category<select className="wfInput" value={catalogDraft.category} onChange={(e) => setCatalogDraft({ ...catalogDraft, category: e.target.value })}><option>Service</option><option>Product</option></select></label>
+            <label>Subcategory<select className="wfInput" value={catalogDraft.subcategory || ''} onChange={(e) => setCatalogDraft({ ...catalogDraft, subcategory: e.target.value })}><option value="">— None —</option>{CATALOG_SUBCATS.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
             <label>Name<input className={'wfInput' + (catMissing.name ? ' wfInputBad' : '')} value={catalogDraft.name} onChange={(e) => { setCatalogDraft({ ...catalogDraft, name: e.target.value }); if (catMissing.name) setCatMissing({ ...catMissing, name: false }); }} placeholder="e.g. Refrigerant Gas R404A Recharge" /></label>
             <label>Code<input className="wfInput" value={catalogDraft.code} onChange={(e) => setCatalogDraft({ ...catalogDraft, code: e.target.value })} placeholder="SVC-…" /></label>
             <label>Unit<input className="wfInput" value={catalogDraft.unit} onChange={(e) => setCatalogDraft({ ...catalogDraft, unit: e.target.value })} placeholder="each / kg / meter" /></label>
@@ -1502,7 +1699,7 @@ function StaffPage() {
           </form>
           {catMsg && <div role="alert" className="wfBanner wfBannerErr" style={{ marginBottom: 14 }}>{catMsg}</div>}
           {liveTable(['Category', 'Item', 'Code', 'Unit', 'Price (K)', ''],
-            (live.catalog || []).map((r: any) => [r.category || '—', r.name || '—', r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{pdfBtn('View PDF', { title: 'Catalog Item', docType: 'Services & Products PDF', refNo: r.code || String(r.id||'—'), client: r.name || '—', clientLabel: 'Item', site: r.category || '', status: r.category || 'Active', created: fmtTime(r), section: 'Services & Products', problem: String(r.name || 'Catalog item'), extraRows: [['Code', r.code || '—'], ['Unit', r.unit || 'each'], ['Price (K)', fmtK(r.unit_price)]] })}<button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
+            (live.catalog || []).filter((r: any) => !catalogFilter || r.subcategory === catalogFilter).map((r: any) => [r.category || '—', (r.subcategory ? r.subcategory + ' — ' : '') + (r.name || '—'), r.code || '—', r.unit || '—', r.unit_price ?? '—', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{pdfBtn('View PDF', { title: 'Catalog Item', docType: 'Services & Products PDF', refNo: r.code || String(r.id||'—'), client: r.name || '—', clientLabel: 'Item', site: r.category || '', status: r.category || 'Active', created: fmtTime(r), section: 'Services & Products', problem: String(r.name || 'Catalog item'), extraRows: [['Code', r.code || '—'], ['Unit', r.unit || 'each'], ['Price (K)', fmtK(r.unit_price)]] })}<button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setEditingCatalogId(r.id); setCatalogDraft({ category: r.category || 'Service', subcategory: r.subcategory || '', name: r.name || '', code: r.code || '', unit: r.unit || 'each', unit_price: r.unit_price ?? '' }); }}>Edit</button><button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => deleteCatalogItem(r.id)}>Delete</button></span>]),
             'No catalog items yet — the 10 standard HVAC & Refrigeration items seed automatically, or add your first item above.')}
         </div>
       );
@@ -1511,10 +1708,39 @@ function StaffPage() {
       tabContent = (
         <div className="glass glassCardCompact">
           <h2 style={{ margin: '0 0 4px', fontSize: 18, color: '#ffffff' }}>Contract Clients</h2>
-          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract companies fault-reporting from the /clients portal.</p>
+          <p style={{ color: '#dbeafe', margin: '0 0 16px', fontSize: 13 }}>Contract companies fault-reporting from the /clients portal. Added clients see their quotations &amp; invoices automatically in /clients.</p>
+          <div style={{ marginBottom: 12 }}>
+            <button type="button" className="glassBtn glassBtnPrimary" style={{ padding: '10px 18px', cursor: 'pointer' }} onClick={() => { setCompanyEditor({ name: '', site: '', address: '', contact_person: '', phone: '', email: '', tpin: '', sla_details: '', client_code: '', logo: '' }); setCompanyMsg(''); }}>
+              <Plus size={15} style={{ marginRight: 6 }} /> Add Contract Client
+            </button>
+          </div>
+          {companyEditor && (
+            <div style={{ marginBottom: 16, padding: 14, borderRadius: 14, background: 'rgba(45,109,170,0.08)', border: '1px solid rgba(45,109,170,0.35)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                <div><label className="glassLabel textOnGlass">Company Name *</label><input className="glassInput" style={{ fontSize: 16 }} value={companyEditor.name || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, name: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Contact Person</label><input className="glassInput" style={{ fontSize: 16 }} value={companyEditor.contact_person || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, contact_person: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Phone / WhatsApp</label><input className="glassInput" style={{ fontSize: 16 }} inputMode="tel" placeholder="+260 9X XXX XXXX" value={companyEditor.phone || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, phone: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Email</label><input className="glassInput" style={{ fontSize: 16 }} type="email" value={companyEditor.email || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, email: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">TPIN</label><input className="glassInput" style={{ fontSize: 16 }} value={companyEditor.tpin || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, tpin: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Site / Branch</label><input className="glassInput" style={{ fontSize: 16 }} value={companyEditor.site || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, site: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Address</label><input className="glassInput" style={{ fontSize: 16 }} value={companyEditor.address || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, address: e.target.value }))} /></div>
+                <div><label className="glassLabel textOnGlass">Contract / SLA details</label><input className="glassInput" style={{ fontSize: 16 }} placeholder="e.g. 24h response SLA, quarterly PM" value={companyEditor.sla_details || ''} onChange={e => setCompanyEditor((p: any) => ({ ...p, sla_details: e.target.value }))} /></div>
+              </div>
+              <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <label className="glassLabel textOnGlass" style={{ margin: 0 }}>Company logo</label>
+                <input type="file" accept="image/*" style={{ fontSize: 12, color: '#dbeafe', maxWidth: 260 }} onChange={e => { const f = e.target.files && e.target.files[0]; if (f) compressLogo(f, (dataUrl: string) => setCompanyEditor((p: any) => ({ ...p, logo: dataUrl }))); }} />
+                {companyEditor.logo && <img src={companyEditor.logo} alt="logo preview" style={{ width: 44, height: 44, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 4 }} />}
+              </div>
+              <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+                <button type="button" className="glassBtn glassBtnPrimary" disabled={companyBusy} style={{ padding: '10px 20px', cursor: 'pointer', minWidth: 140 }} onClick={() => { void saveCompany(); }}>{companyBusy ? 'Saving…' : 'Save Client'}</button>
+                <button type="button" className="glassBtn glassBtnOutline" style={{ padding: '10px 20px', cursor: 'pointer' }} onClick={() => { setCompanyEditor(null); setCompanyMsg(''); }}>Cancel</button>
+              </div>
+              {companyMsg && <div style={{ marginTop: 10, fontSize: 13, color: '#7dd3fc', fontWeight: 600 }}>{companyMsg}</div>}
+            </div>
+          )}
           <div style={{ marginBottom: 12 }}>{pdfBtn('View Consolidated PDF', { title: 'Contract Clients', docType: 'Contract Clients PDF', refNo: 'CLIENTS-' + (live.companies||[]).length, client: 'Contract Clients (' + (live.companies||[]).length + ')', status: 'Active register', created: new Date().toLocaleString('en-GB'), section: 'Contract Clients', problem: (live.companies||[]).map((r: any) => rowName(r) + ' — ' + (r.site || r.branch_name || '—') + ' — ' + (r.address || '—')).join('\n') || 'No contract clients yet.' })}</div>
           {liveTable(['Company', 'Site', 'Address', 'Status', ''],
-            (live.companies || []).map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.address || '—', r.status || 'Active', pdfBtn('View PDF', { title: 'Contract Client', docType: 'Contract Client PDF', refNo: String(r.id || rowName(r)), client: rowName(r), clientLabel: 'Company', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', status: r.status || 'Active', created: fmtTime(r), section: 'Contract Clients', problem: String(r.address || r.site || 'Contract client'), extraRows: [['Site', r.site || r.branch_name || '—']] })]),
+            (live.companies || []).map((r: any) => [rowName(r), r.site || r.branch_name || '—', r.address || '—', r.status || 'Active', <span key="a" style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{pdfBtn('View PDF', { title: 'Contract Client', docType: 'Contract Client PDF', refNo: String(r.id || rowName(r)), client: rowName(r), clientLabel: 'Company', site: r.site || r.branch_name || '', contact: r.contact || r.phone || r.email || '', phone: r.phone || '', status: r.status || 'Active', created: fmtTime(r), section: 'Contract Clients', problem: String(r.address || r.site || 'Contract client'), extraRows: [['Site', r.site || r.branch_name || '—']] })}<button type="button" className="glassBtn glassBtnOutline" style={{ fontSize: 12, padding: '6px 12px', cursor: 'pointer' }} onClick={() => { setCompanyEditor({ id: r.id, name: r.name || '', site: r.site || '', address: r.address || '', contact_person: r.contact_person || '', phone: r.phone || '', email: r.email || '', tpin: r.tpin || '', sla_details: r.sla_details || '', client_code: r.client_code || '', logo: r.logo || r.logo_url || '' }); setCompanyMsg(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</button></span>]),
             'No contract clients yet.')}
         </div>
       );

@@ -1742,3 +1742,9 @@ body, .staffShell .staffMain, .staffShell .staffSidebar, .staffShell .wfOverlay,
 .sfTintHvac { background: rgba(37,99,235,0.24); border-color: rgba(96,165,250,0.55); box-shadow: 0 0 18px rgba(59,130,246,0.32); }
 .sfTintRepair { background: rgba(4,120,87,0.24); border-color: rgba(52,211,153,0.5); box-shadow: 0 0 18px rgba(52,211,153,0.30); }
 @media (min-width: 641px) { .sfShowcase { grid-template-columns: repeat(3, 1fr); } }
+/* Client portal tabs (mobile-first) */
+.clientTabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.clientTabs::-webkit-scrollbar { display: none; }
+.clientTab { flex-shrink: 0; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.06); color: #dbeafe; font: 700 13px 'IBM Plex Sans', Arial, sans-serif; cursor: pointer; white-space: nowrap; min-height: 44px; }
+.clientTab.active { background: linear-gradient(135deg,#2d6daa,#24a5a0); color: #fff; border-color: transparent; }
+.catPill { min-height: 36px; }

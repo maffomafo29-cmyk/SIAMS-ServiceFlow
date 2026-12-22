@@ -333,6 +333,41 @@ describe('dashboard clarity, staff permissions, prospect tracking & accurate PDF
     assert.ok((src.match(/data:image\/png;base64,/g) || []).length >= 2, 'real logo used for header emblem AND watermark (alpha-baked, no CSS opacity needed)');
   });
 
+  const appSrc2 = () => readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  it('Client portal: quotations & invoices auto-sync into /clients with PDF actions', () => {
+    const src = appSrc2();
+    assert.ok(src.includes('/api/client-portal-docs'), 'portal docs endpoint consumed by /clients');
+    assert.ok(src.includes('My Quotations') && src.includes('My Invoices'), '/clients tabs for quotations & invoices');
+    assert.ok(src.includes('Preview A4 PDF') && src.includes('Download PDF'), 'preview + download buttons in portal cards');
+    assert.ok(src.includes('Unpaid') && src.includes('ZANACO Bank'), 'invoice payment status + ZANACO details in portal');
+    assert.ok(src.includes('clientLogoBadge') && src.includes('initials ||'), 'client logo with monogram fallback');
+  });
+
+  it('WhatsApp real PDF share: canShare file share, wa.me deep link, one-line caption', () => {
+    const src = pdfSrc();
+    assert.ok(src.includes('new File([blob], filename'), 'real .pdf File built from blob');
+    assert.ok(src.includes('canShare({ files: [file] })'), 'navigator.canShare files gate');
+    assert.ok(src.includes("nav.share({ files: [file], title: filename"), 'native share with PDF file');
+    assert.ok(src.includes("'https://wa.me/' + (digits || '') + '?text='"), 'desktop fallback opens client wa.me chat');
+    assert.ok(src.includes('Please find attached '), 'crisp one-line caption, no instructional dump');
+    assert.ok(src.includes("clientPhoneDigits"), 'phone normalized to international digits');
+  });
+
+  it('Contract clients: add/edit form with logo upload synced to /clients', () => {
+    const src = appSrc2();
+    assert.ok(src.includes('Add Contract Client'), 'add button in /staff');
+    assert.ok(src.includes('Company logo') && src.includes('compressLogo'), 'logo upload compressed to data URL');
+    assert.ok(src.includes('Phone / WhatsApp') && src.includes('TPIN'), 'full client fields');
+    assert.ok(src.includes("apiPut('/api/contract_companies/' + e0.id"), 'PUT edit path');
+  });
+
+  it('Products & Services: subcategories + 1-tap filter pills on / and /staff', () => {
+    const src = appSrc2();
+    assert.ok(src.includes('Cold Rooms & Chillers') && src.includes('Spare Parts & Refrigerants'), 'structured HVAC subcategories');
+    assert.ok((src.match(/catFilterPills/g) || []).length >= 2, 'filter pills on both / and /staff');
+    assert.ok(src.includes("subcategory: String(catalogDraft.subcategory || '').trim()"), 'subcategory saved with catalog item');
+  });
+
   it('PDF footer: OUR BRANDS & PARTNERS strip + payee line pinned to bottom', () => {
     const src = pdfSrc();
     assert.ok(src.includes('alt="SIAMS RB"'), 'footer must show real SIAMS RB partner logo');

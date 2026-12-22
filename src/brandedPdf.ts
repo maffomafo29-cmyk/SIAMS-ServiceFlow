@@ -22,6 +22,7 @@ export type BrandedPdfItem = {
 };
 
 export type BrandedPdfData = {
+  phone?: string;
   title: string;
   docType?: string;
   refNo: string;
@@ -473,6 +474,102 @@ function ppvToast(msg: string, ok: boolean) {
   setTimeout(() => { if (t.parentNode) t.remove(); }, 6000);
 }
 
+// Build the real A4 PDF blob for a document (hidden offscreen render + html2pdf).
+export async function buildBrandedPdfBlob(d: BrandedPdfData): Promise<Blob> {
+  const filename = pdfFilenameFor(d);
+  const html = buildBrandedPdfHtml(d);
+  const holder = document.createElement('div');
+  holder.setAttribute('aria-hidden', 'true');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;z-index:-1;pointer-events:none;background:#ffffff;';
+  const styleMatch = html.match(/<style>([\s\S]*?)<\/style>/);
+  const st = document.createElement('style');
+  if (styleMatch) st.textContent = styleMatch[1];
+  holder.appendChild(st);
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/);
+  const wrap = document.createElement('div');
+  if (bodyMatch) wrap.innerHTML = bodyMatch[1];
+  const doc = wrap.querySelector('.doc') as HTMLElement | null;
+  if (!doc) throw new Error('Document build failed');
+  doc.style.margin = '0';
+  holder.appendChild(doc);
+  document.body.appendChild(holder);
+  try {
+    const mod: any = await import('html2pdf.js');
+    const html2pdfFn: any = mod && (mod.default || mod);
+    const blob: Blob = await html2pdfFn()
+      .set({
+        margin: 0,
+        filename,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] },
+      })
+      .from(doc)
+      .output('blob');
+    return blob;
+  } finally {
+    if (holder.parentNode) holder.remove();
+  }
+}
+
+// Download the real A4 PDF straight to disk.
+export async function downloadBrandedPdf(d: BrandedPdfData) {
+  const blob = await buildBrandedPdfBlob(d);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = pdfFilenameFor(d);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// Normalize a Zambian phone/contact to international digits (260 + 9 digits).
+export function clientPhoneDigits(raw: any): string {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('260')) return digits;
+  if (digits.startsWith('0')) return '260' + digits.slice(1);
+  if (digits.length === 9) return '260' + digits;
+  return digits;
+}
+
+// Share the real PDF to the client's WhatsApp: native file share where
+// supported, otherwise download the PDF and open the client's wa.me chat.
+export async function sharePdfViaWhatsApp(d: BrandedPdfData, btn?: HTMLElement | null) {
+  const oldLabel = btn && (btn as HTMLButtonElement).textContent;
+  if (btn) { (btn as HTMLButtonElement).disabled = true; (btn as HTMLButtonElement).textContent = 'Preparing PDF...'; }
+  try {
+    const filename = pdfFilenameFor(d);
+    const blob = await buildBrandedPdfBlob(d);
+    const file = new File([blob], filename, { type: 'application/pdf' });
+    const nav: any = navigator;
+    const docLabel = String(d.docType || d.title || 'Document').toLowerCase().includes('invoice') ? 'Invoice' : 'Quotation';
+    if (nav.canShare && nav.canShare({ files: [file] })) {
+      await nav.share({ files: [file], title: filename, text: 'SIAMS RB — ' + docLabel + ' ' + String(d.refNo || '') });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    const digits = clientPhoneDigits(d.phone || d.contact);
+    let waSub = 0;
+    for (const it of normalizeItems(d.items || [])) {
+      const t = parseFloat(String(it.total ?? '').replace(/[^0-9.-]/g, ''));
+      waSub += t > 0 ? t : parseFloat(String(it.qty ?? '1').replace(/[^0-9.-]/g, '')) * parseFloat(String(it.unitPrice ?? '0').replace(/[^0-9.-]/g, ''));
+    }
+    const waGrand = waSub + Math.round(waSub * 0.16 * 100) / 100;
+    const caption = 'SIAMS RB Engineering — Please find attached ' + docLabel + ' ' + String(d.refNo || '')
+      + (digits ? '' : ' for ' + String(d.client || 'your records'))
+      + '. Total: K' + (Math.round(waGrand * 100) / 100).toFixed(2) + '.';
+    const waUrl = 'https://wa.me/' + (digits || '') + '?text=' + encodeURIComponent(caption);
+    window.open(waUrl, '_blank');
+  } finally {
+    if (btn) { (btn as HTMLButtonElement).disabled = false; if (oldLabel) (btn as HTMLButtonElement).textContent = oldLabel; }
+  }
+}
+
 async function exportPreviewPdf(iframe: HTMLIFrameElement, d: BrandedPdfData, btn: HTMLButtonElement) {
   const oldLabel = btn.textContent || 'Export PDF';
   btn.disabled = true;
@@ -607,7 +704,12 @@ export function openDocumentPreview(d: BrandedPdfData) {
   const waIsInvoice = String(d.docType || d.title || '').toLowerCase().includes('invoice');
   const waDocDate = DDMMYYYY(d.docDate || d.created);
 
-  waBtn.addEventListener('click', () => {
+  waBtn.addEventListener('click', () => { void handleWaShare(); });
+  async function handleWaShare() {
+    const digits = clientPhoneDigits(d.phone || d.contact);
+    if (digits) {
+      try { await sharePdfViaWhatsApp(d, waBtn); return; } catch (e) { console.error('WA PDF share failed, falling back to message', e); }
+    }
     const client = String(d.client || 'Client');
     const ref = String(d.refNo || '');
     const docLabel = waIsInvoice ? 'Invoice' : 'Quotation';
@@ -635,7 +737,7 @@ export function openDocumentPreview(d: BrandedPdfData) {
     lines.push('Thank you for your business. - SIAMS RB Engineering & Refrigeration Ltd');
     const url = 'https://wa.me/?text=' + encodeURIComponent(lines.join('\n'));
     window.open(url, '_blank');
-  });
+  }
   closeBtn.addEventListener('click', closeBrandedPdfPreview);
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeBrandedPdfPreview(); });
   previewKeyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') closeBrandedPdfPreview(); };
